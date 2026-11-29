@@ -9,7 +9,8 @@ const fs = require('fs');
 const path = require('path');
 const readSite = require('./test_src.js');
 
-const site = readSite();
+// 只比對程式本身：去掉整行註解、空白壓成一格，改排版或改註解不會讓測試誤報
+const site = readSite().replace(/^\s*\/\/.*$/gm, '').replace(/\s+/g, ' ');
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 
 // 1) 面板要有引擎選單，且兩個選項都在
@@ -20,13 +21,13 @@ for (const value of ['opus', 'chrome']) {
 
 // 2) 模型 id 那一列要能被停用（選內建引擎時毫無意義）
 assert.ok(/id="mtModelRow"/.test(html), 'index.html 缺少 #mtModelRow');
-assert.ok(/el\.mtModel\.disabled = mt\.engine === MT_ENGINE_CHROME/.test(site), 'syncMtEngineRows 沒有停用模型欄');
+assert.ok(/el\.mtModelRow\.hidden = mt\.engine === MT_ENGINE_CHROME/.test(site), 'syncMtEngineRows 沒有藏起模型列');
 
 // 3) 兩顆引擎都要接進既有的翻譯流程
 assert.ok(/MT_ENGINE_CHROME = 'chrome'/.test(site), '缺少 MT_ENGINE_CHROME 常數');
 assert.ok(/mt\.engine === MT_ENGINE_CHROME\) \{ await ensureChromeMt\(\); return; \}/.test(site),
   'ensureMtLoaded 沒有分流到 ensureChromeMt');
-assert.ok(/if \(engine === MT_ENGINE_CHROME\) \{\n\s*\/\/ 內建引擎直接回目標字形/.test(site),
+assert.ok(/if \(engine === MT_ENGINE_CHROME\) \{ zh = String\(await chromeTranslate\(/.test(site),
   'processMtQueue 沒有內建引擎的分支');
 
 // 4) 內建引擎只在 window 曝光：worker 路徑不可以呼叫 Translator

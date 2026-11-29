@@ -1569,7 +1569,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
 
   // ==================== 翻譯引擎 B：Chrome／Edge 內建 Translator ====================
   // 免下載權重、免 worker。Translator 只在 window 曝光（DedicatedWorker 裡是 undefined，
-  // 已實測），所以跑主執行緒；只在「已結束的句子」呼叫，單句約 10–30 ms，不會擋辨識。
+  // 已實測），所以跑主執行緒；只在「已結束的句子」呼叫，暖機後單句約 4–16 ms（見 ARCHITECTURE.md），不會擋辨識。
   const MT_ENGINE_OPUS = 'opus';
   const MT_ENGINE_CHROME = 'chrome';
   const chromeMt = { translator: null, key: '', loading: null, loadingKey: '' };
@@ -1636,8 +1636,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   }
 
   function syncMtEngineRows() {
-    // 選了內建引擎，模型 id 就沒有意義了；留著會讓人以為改 id 會生效
-    el.mtModel.disabled = mt.engine === MT_ENGINE_CHROME;
+    // 選了內建引擎，模型 id 就沒有意義了；整列藏起來，免得以為改 id 會生效
+    el.mtModelRow.hidden = mt.engine === MT_ENGINE_CHROME;
   }
 
   // 拉丁字母為主才翻：中文引擎的輸出丟進 en→zh 只會被翻壞
