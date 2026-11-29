@@ -1572,7 +1572,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   // 已實測），所以跑主執行緒；只在「已結束的句子」呼叫，單句約 10–30 ms，不會擋辨識。
   const MT_ENGINE_OPUS = 'opus';
   const MT_ENGINE_CHROME = 'chrome';
-  const chromeMt = { translator: null, key: '', loading: null };
+  const chromeMt = { translator: null, key: '', loading: null, loadingKey: '' };
 
   function chromeMtSupported() {
     return typeof window.Translator === 'function';
@@ -1586,26 +1586,48 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     if (!chromeMtSupported()) throw new Error(t().mtChromeUnsupported);
     const key = `en>${chromeMtTarget()}`;
     if (chromeMt.translator && chromeMt.key === key) return chromeMt.translator;
-    if (chromeMt.loading) return chromeMt.loading;
-    chromeMt.loading = (async () => {
+    // 建立中途換了字形：不能共用舊 key 的 promise，否則會把繁體翻譯器存成簡體的 key
+    if (chromeMt.loading && chromeMt.loadingKey === key) return chromeMt.loading;
+    resetChromeMt();
+    const loading = (async () => {
       el.mtStatus.textContent = t().mtChromeLoading;
       el.mtStatus.className = 'model-status';
       const availability = await Translator.availability({ sourceLanguage: 'en', targetLanguage: chromeMtTarget() });
       if (availability === 'unavailable') throw new Error(t().mtChromeUnsupported);
       // 第一次可用性為 downloadable 時，create() 需要使用者手勢（翻譯開關的 click 即為手勢）
-      const translator = await Translator.create({ sourceLanguage: 'en', targetLanguage: chromeMtTarget() });
+      let translator;
+      try {
+        translator = await Translator.create({ sourceLanguage: 'en', targetLanguage: key.slice(3) });
+      } catch (error) {
+        // 重新整理後沒有點擊就開始辨識：create() 沒有手勢會被擋
+        if (error && error.name === 'NotAllowedError') throw new Error(t().mtChromeNeedsGesture);
+        throw error;
+      }
+      // 建立途中被換掉（換字形／換引擎）：這顆作廢，改等新的
+      if (chromeMt.loading !== loading) { translator.destroy?.(); return ensureChromeMt(); }
       chromeMt.translator = translator;
       chromeMt.key = key;
       return translator;
     })();
+    chromeMt.loading = loading;
+    chromeMt.loadingKey = key;
     try {
-      const translator = await chromeMt.loading;
+      const translator = await loading;
       el.mtStatus.textContent = t().mtChromeReady;
       el.mtStatus.className = 'model-status success';
       return translator;
     } finally {
-      chromeMt.loading = null;
+      if (chromeMt.loading === loading) { chromeMt.loading = null; chromeMt.loadingKey = ''; }
     }
+  }
+
+  // 換引擎／換字形時釋放舊翻譯器，並讓進行中的建立作廢
+  function resetChromeMt() {
+    chromeMt.translator?.destroy?.();
+    chromeMt.translator = null;
+    chromeMt.key = '';
+    chromeMt.loading = null;
+    chromeMt.loadingKey = '';
   }
 
   async function chromeTranslate(text) {
@@ -1663,17 +1685,19 @@ import { opfsStore, opfsAvailable } from './opfs.js';
           applyTranslation(segment, mt.cache.get(key));
           return;
         }
+        // 記下這句用的引擎與字形：翻到一半被切換的話，結果要丟掉，不能寫回舊譯文
+        const engine = mt.engine, script = mt.script;
         await ensureMtLoaded();
         if (!mt.enabled) return;
         let zh;
-        if (mt.engine === MT_ENGINE_CHROME) {
+        if (engine === MT_ENGINE_CHROME) {
           // 內建引擎直接回目標字形（zh-Hant／zh-Hans），不必再過 OpenCC
           zh = String(await chromeTranslate(segment.text)).trim();
         } else {
           const out = await mtRequest({ type: 'translate', id: ++mt.seq, text: segment.text });
           zh = await toTraditional(String(out.text || '').trim());
         }
-        if (!zh) return;
+        if (!zh || engine !== mt.engine || script !== mt.script) return;
         mt.cache.set(key, zh);
         if (mt.cache.size > MT_CACHE_LIMIT) mt.cache.delete(mt.cache.keys().next().value);
         mt.translated += 1;
@@ -2626,8 +2650,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     }
     mt.engine = next;
     mt.loadedModel = null;
-    chromeMt.translator = null;
-    chromeMt.key = '';
+    resetChromeMt();
     mt.cache.clear();
     syncMtEngineRows();
     // 譯文是另一顆引擎翻的，舊的不能留

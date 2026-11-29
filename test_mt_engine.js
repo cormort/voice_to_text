@@ -26,7 +26,7 @@ assert.ok(/el\.mtModel\.disabled = mt\.engine === MT_ENGINE_CHROME/.test(site), 
 assert.ok(/MT_ENGINE_CHROME = 'chrome'/.test(site), '缺少 MT_ENGINE_CHROME 常數');
 assert.ok(/mt\.engine === MT_ENGINE_CHROME\) \{ await ensureChromeMt\(\); return; \}/.test(site),
   'ensureMtLoaded 沒有分流到 ensureChromeMt');
-assert.ok(/if \(mt\.engine === MT_ENGINE_CHROME\) \{\n\s*\/\/ 內建引擎直接回目標字形/.test(site),
+assert.ok(/if \(engine === MT_ENGINE_CHROME\) \{\n\s*\/\/ 內建引擎直接回目標字形/.test(site),
   'processMtQueue 沒有內建引擎的分支');
 
 // 4) 內建引擎只在 window 曝光：worker 路徑不可以呼叫 Translator
@@ -36,6 +36,10 @@ assert.ok(/typeof window\.Translator === 'function'/.test(site), '缺少 Transla
 
 // 5) 手勢需求要有提示，不能讓人卡在 NotAllowedError
 assert.ok(/mtChromeUnsupported/.test(site), '缺少「不支援」文案的引用');
+assert.ok(/NotAllowedError[\s\S]{0,80}mtChromeNeedsGesture/.test(site), '沒有把 NotAllowedError 轉成手勢提示');
+
+// 5b) 翻到一半換引擎／字形，結果要丟掉
+assert.ok(/engine !== mt\.engine \|\| script !== mt\.script/.test(site), 'processMtQueue 沒有丟棄過期的譯文');
 
 // 6) 設定要能記住，而且舊值要驗證
 assert.ok(/mtEngine: el\.mtEngine\.value/.test(site), 'save() 沒有存 mtEngine');
@@ -43,7 +47,7 @@ assert.ok(/p\.mtEngine === 'chrome' \|\| p\.mtEngine === 'opus'/.test(site), 'lo
 
 // 7) i18n 兩邊都要有新鍵（少一個就會出現 undefined 文案）
 import('./src/i18n.js').then(({ T }) => {
-  const keys = ['mtEngineLabel', 'optMtOpus', 'optMtChrome', 'mtChromeLoading', 'mtChromeReady', 'mtChromeUnsupported'];
+  const keys = ['mtEngineLabel', 'optMtOpus', 'optMtChrome', 'mtChromeLoading', 'mtChromeReady', 'mtChromeUnsupported', 'mtChromeNeedsGesture'];
   for (const locale of ['zh', 'en']) {
     for (const key of keys) {
       assert.ok(typeof T[locale][key] === 'string' && T[locale][key].length > 0,
