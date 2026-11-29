@@ -100,6 +100,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     underdogProgress: $('underdogProgress'), underdogBar: $('underdogProgressBar'),
     underdogStatus: $('underdogStatus'),
     subtitleConfig: $('subtitleConfig'), mtToggle: $('mtToggle'), mtScript: $('mtScript'),
+    mtEngine: $('mtEngine'), mtModelRow: $('mtModelRow'),
     mtModel: $('mtModel'), subScale: $('subScale'), pipBtn: $('pipBtn'),
     metricsToggle: $('metricsToggle'), mtStatus: $('mtStatus'), metricsHud: $('metricsHud'),
     subtitleBar: $('subtitleBar'), subtitleZh: $('subtitleZh'), subtitleEn: $('subtitleEn'),
@@ -1492,6 +1493,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   const MT_CACHE_LIMIT = 500;
   const mt = {
     enabled: false, model: MT_DEFAULT_MODEL, script: 'zh-Hant', inTranscript: true,
+    engine: 'opus',
     worker: null, seq: 0, pending: new Map(), loadPromise: null, loadedModel: null,
     queue: [], busy: false, cache: new Map(), warningShown: false, translated: 0,
   };
@@ -1546,6 +1548,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   }
 
   async function ensureMtLoaded() {
+    // 內建引擎沒有 worker、沒有下載進度，走另一條路
+    if (mt.engine === MT_ENGINE_CHROME) { await ensureChromeMt(); return; }
     if (mt.loadedModel === mt.model) return;
     if (mt.loadPromise) return mt.loadPromise;
     mt.loadPromise = (async () => {
@@ -1561,6 +1565,57 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     } finally {
       mt.loadPromise = null;
     }
+  }
+
+  // ==================== 翻譯引擎 B：Chrome／Edge 內建 Translator ====================
+  // 免下載權重、免 worker。Translator 只在 window 曝光（DedicatedWorker 裡是 undefined，
+  // 已實測），所以跑主執行緒；只在「已結束的句子」呼叫，單句約 10–30 ms，不會擋辨識。
+  const MT_ENGINE_OPUS = 'opus';
+  const MT_ENGINE_CHROME = 'chrome';
+  const chromeMt = { translator: null, key: '', loading: null };
+
+  function chromeMtSupported() {
+    return typeof window.Translator === 'function';
+  }
+
+  function chromeMtTarget() {
+    return mt.script === 'zh-Hans' ? 'zh-Hans' : 'zh-Hant';
+  }
+
+  async function ensureChromeMt() {
+    if (!chromeMtSupported()) throw new Error(t().mtChromeUnsupported);
+    const key = `en>${chromeMtTarget()}`;
+    if (chromeMt.translator && chromeMt.key === key) return chromeMt.translator;
+    if (chromeMt.loading) return chromeMt.loading;
+    chromeMt.loading = (async () => {
+      el.mtStatus.textContent = t().mtChromeLoading;
+      el.mtStatus.className = 'model-status';
+      const availability = await Translator.availability({ sourceLanguage: 'en', targetLanguage: chromeMtTarget() });
+      if (availability === 'unavailable') throw new Error(t().mtChromeUnsupported);
+      // 第一次可用性為 downloadable 時，create() 需要使用者手勢（翻譯開關的 click 即為手勢）
+      const translator = await Translator.create({ sourceLanguage: 'en', targetLanguage: chromeMtTarget() });
+      chromeMt.translator = translator;
+      chromeMt.key = key;
+      return translator;
+    })();
+    try {
+      const translator = await chromeMt.loading;
+      el.mtStatus.textContent = t().mtChromeReady;
+      el.mtStatus.className = 'model-status success';
+      return translator;
+    } finally {
+      chromeMt.loading = null;
+    }
+  }
+
+  async function chromeTranslate(text) {
+    const translator = await ensureChromeMt();
+    return translator.translate(text);
+  }
+
+  function syncMtEngineRows() {
+    // 選了內建引擎，模型 id 就沒有意義了；留著會讓人以為改 id 會生效
+    el.mtModel.disabled = mt.engine === MT_ENGINE_CHROME;
   }
 
   // 拉丁字母為主才翻：中文引擎的輸出丟進 en→zh 只會被翻壞
@@ -1610,14 +1665,20 @@ import { opfsStore, opfsAvailable } from './opfs.js';
         }
         await ensureMtLoaded();
         if (!mt.enabled) return;
-        const out = await mtRequest({ type: 'translate', id: ++mt.seq, text: segment.text });
-        const zh = await toTraditional(String(out.text || '').trim());
+        let zh;
+        if (mt.engine === MT_ENGINE_CHROME) {
+          // 內建引擎直接回目標字形（zh-Hant／zh-Hans），不必再過 OpenCC
+          zh = String(await chromeTranslate(segment.text)).trim();
+        } else {
+          const out = await mtRequest({ type: 'translate', id: ++mt.seq, text: segment.text });
+          zh = await toTraditional(String(out.text || '').trim());
+        }
         if (!zh) return;
         mt.cache.set(key, zh);
         if (mt.cache.size > MT_CACHE_LIMIT) mt.cache.delete(mt.cache.keys().next().value);
         mt.translated += 1;
         applyTranslation(segment, zh);
-        el.mtStatus.textContent = `${t().mtReady}（${mt.translated}）`;
+        el.mtStatus.textContent = `${mt.engine === MT_ENGINE_CHROME ? t().mtChromeReady : t().mtReady}（${mt.translated}）`;
       } catch (error) {
         console.warn('Translation failed:', error);
         el.mtStatus.textContent = t().mtFailed + (error.message || error);
@@ -1645,6 +1706,11 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     }
     try {
       await ensureMtLoaded();
+      if (!mt.enabled) return;
+      // 模型已經在記憶體時 ensureMtLoaded 會直接返回、不改狀態；
+      // 不補這行，關掉再開會停在「翻譯未開啟」但其實已經能用
+      el.mtStatus.textContent = mt.engine === MT_ENGINE_CHROME ? t().mtChromeReady : t().mtReady;
+      el.mtStatus.className = 'model-status success';
       el.subtitleBar.hidden = false;
       // 開啟前的段落也補翻（會後才想到要中文也用得到）
       for (const segment of state.segments) queueTranslation(segment);
@@ -2371,6 +2437,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       'engineLabel', 'langLabel', 'optWebspeech', 'optVosk', 'optSherpa', 'optWhisper', 'optWhistle', 'optMoss',
       'optUnderdog', 'underdogBaseLabel', 'underdogVariantLabel', 'optUnderdogQ4', 'optUnderdogQ8',
       'subtitleTitle', 'mtToggleLabel', 'mtScriptLabel', 'mtModelLabel', 'subScaleLabel',
+      'mtEngineLabel', 'optMtOpus', 'optMtChrome',
       'optMtHant', 'optMtHans', 'optSubS', 'optSubM', 'optSubL', 'metricsToggleLabel',
       'mossSpaceLabel', 'optMossOfficial', 'optMossLitert', 'mossFileLabel',
       'voskSourceLabel', 'voskModelLabel', 'voskFileLabel', 'optVoskBuiltin', 'optVoskFile',
@@ -2418,6 +2485,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
         underdogVariant: el.underdogVariant.value,
         mtEnabled: mt.enabled,
         mtScript: el.mtScript.value,
+        mtEngine: el.mtEngine.value,
         mtModel: el.mtModel.value.trim(),
         subScale: document.body.dataset.subScale || 'm',
         metrics: !el.metricsHud.hidden,
@@ -2446,6 +2514,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       if (p.whistleUrl) el.whistleUrl.value = p.whistleUrl;
       if (p.underdogBase) el.underdogBase.value = p.underdogBase;
       if (p.underdogVariant && hasOption(el.underdogVariant, p.underdogVariant)) el.underdogVariant.value = p.underdogVariant;
+      // 內建引擎在舊版設定裡不存在；不驗證會讓 select 停在錯的值
+      if (p.mtEngine === 'chrome' || p.mtEngine === 'opus') el.mtEngine.value = p.mtEngine;
       if (p.mtModel) el.mtModel.value = p.mtModel;
       if (p.mtScript && hasOption(el.mtScript, p.mtScript)) el.mtScript.value = p.mtScript;
       if (p.subScale && ['s', 'm', 'l'].includes(p.subScale)) el.subScale.value = p.subScale;
@@ -2545,6 +2615,27 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     for (const segment of state.segments) queueTranslation(segment);
     renderSubtitles();
     save();
+  };
+  el.mtEngine.onchange = () => {
+    const next = el.mtEngine.value === MT_ENGINE_CHROME ? MT_ENGINE_CHROME : MT_ENGINE_OPUS;
+    if (next === mt.engine) return;
+    if (next === MT_ENGINE_CHROME && !chromeMtSupported()) {
+      el.mtEngine.value = mt.engine;
+      showToast(t().mtChromeUnsupported);
+      return;
+    }
+    mt.engine = next;
+    mt.loadedModel = null;
+    chromeMt.translator = null;
+    chromeMt.key = '';
+    mt.cache.clear();
+    syncMtEngineRows();
+    // 譯文是另一顆引擎翻的，舊的不能留
+    for (const segment of state.segments) delete segment.zh;
+    persistTranscript();
+    renderTranscript(true);
+    save();
+    if (mt.enabled) void setMtEnabled(true);
   };
   el.mtModel.onchange = () => {
     const model = el.mtModel.value.trim() || MT_DEFAULT_MODEL;
@@ -2685,6 +2776,13 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   // 翻譯層的初始化：只把設定接上，模型等真的要翻再下載（114 MB 不該在開頁時就抓）
   mt.model = el.mtModel.value.trim() || MT_DEFAULT_MODEL;
   mt.script = el.mtScript.value;
+  mt.engine = el.mtEngine.value === MT_ENGINE_CHROME ? MT_ENGINE_CHROME : MT_ENGINE_OPUS;
+  // 舊設定可能留著 chrome，但這台瀏覽器不支援：默默退回本機模型，不要讓開關看起來壞掉
+  if (mt.engine === MT_ENGINE_CHROME && !chromeMtSupported()) {
+    mt.engine = MT_ENGINE_OPUS;
+    el.mtEngine.value = MT_ENGINE_OPUS;
+  }
+  syncMtEngineRows();
   applySubScale(el.subScale.value);
   if (mt.enabled) {
     el.mtStatus.textContent = t().mtPending;

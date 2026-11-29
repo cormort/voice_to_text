@@ -105,6 +105,16 @@ UI：設定區一個「顯示量測」開關（存 localStorage），開啟後�
 
 PiP 不支援時（Safari／舊 Chrome）退回「雙語字幕條」並提示一次。
 
+### 第二顆引擎：Chrome／Edge 內建 Translator（2026-11）
+
+面板的「翻譯引擎」可切到內建 `Translator`：不下載權重、不開 worker，模型由 Chrome 的
+component updater 管理。三個必須知道的限制：它**只在 window 曝光**（DedicatedWorker 裡
+`undefined`，實測），所以跑主執行緒、只翻已結束的句子；`create()` 第一次要**使用者手勢**
+（翻譯開關的 click）；`targetLanguage` 給 `zh-Hant`／`zh-Hans` 兩者 `availability` 都是
+`downloadable`，因此**不走 OpenCC**。暖機後單句 opus-mt 55–121 ms、內建 4–16 ms（一個
+數量級；冷啟動與跨機器的絕對值不可比，本文前面的 220–562 ms 是另一次量測）。
+Safari／Firefox 沒有這個 API，切過去會提示並退回本機模型；換引擎會清譯文快取與既有 `segment.zh`。
+
 ### 為什麼是 opus-mt-en-zh
 
 已實測（`Xenova/opus-mt-en-zh`，q8，WASM）：encoder 50.4 MB + decoder 57.4 MB +

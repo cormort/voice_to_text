@@ -5,7 +5,7 @@
 ## 特色
 
 - **七種辨識引擎**：雲端 Web Speech 與 MOSS、本機 Vosk / sherpa-onnx / Whisper / Whistle / Underdog Bark 3.0（WASM / WebGPU），引擎卡片式選擇器標明隱私等級（🔒 本機／☁️ 雲端）並附快速開始引導
-- **雙語字幕（本機翻譯）**：翻譯在瀏覽器內跑（transformers.js + `Xenova/opus-mt-en-zh`，約 114 MB），字幕條「譯文大字、原文小字」只留最近兩句，可拉成 Document PiP 浮動視窗浮在投影片上
+- **雙語字幕（本機翻譯）**：兩顆引擎可切——預設 `Xenova/opus-mt-en-zh`（transformers.js，約 114 MB），或 **Chrome／Edge 內建 Translator**（免下載、免 worker，暖機後快一個數量級）；字幕條「譯文大字、原文小字」只留最近兩句，可拉成 Document PiP 浮動視窗浮在投影片上
 - **量測 HUD**：處理延遲（last／avg／p95）、RTF、long task，`window.__sttMetrics` 供自動化讀取；預設關閉
 - **即時語音辨識**：多語言即時轉文字，搭配音量偵測即時回饋；空白鍵快速開始／停止
 - **MOSS 會議轉寫**：拖放音訊／影片檔上傳，自動轉寫並標示說話人（S01、S02…），可一鍵匯出標準 `.srt` 字幕
@@ -168,9 +168,10 @@ node test_engines.js              # 引擎介面：註冊表 role、批次與串
 node test_util.js                 # 純函式：makeAudioBuffer 的 16 kHz、concat／resample／stamp／isLatinDominated
 node test_ga_csp.js               # GA 與 CSP／隱私聲明的一致性（放行清單、沒有過度放寬、聲明不實）
 node test_opencc_lazy.js          # OpenCC 按需載入：不得回到啟動路徑、單次注入、SRI、中文判斷
+node test_mt_engine.js            # 翻譯引擎選單與分流：兩顆引擎都接上、worker 不得碰 Translator、i18n 鍵對齊
 ```
 
-這 11 支在 CI 上跑（`.github/workflows/test.yml`，約 12 秒、零依賴）。
+這 20 支在 CI 上跑（`.github/workflows/test.yml`，約 15 秒、零依賴）。
 需要 playwright 的 `test_speech_perf.js`（主執行緒阻塞量測）與 `test_worker_fallback.js`
 （Worker 退路）**不在 CI 內** —— 它們要另外準備 `PW_MODULE`，屬於本機手動執行的量測工具。
 

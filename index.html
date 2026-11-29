@@ -550,7 +550,13 @@
           <label for="mtScript" id="mtScriptLabel">譯文</label>
           <select id="mtScript"><option value="zh-Hant" selected id="optMtHant">繁體中文</option><option value="zh-Hans" id="optMtHans">簡體中文</option></select>
         </div>
-        <div class="row"><label for="mtModel" id="mtModelLabel">翻譯模型：</label><input id="mtModel" type="text" value="Xenova/opus-mt-en-zh" spellcheck="false"></div>
+        <div class="row"><label for="mtEngine" id="mtEngineLabel">翻譯引擎：</label>
+          <select id="mtEngine">
+            <option value="opus" selected id="optMtOpus">本機模型（transformers.js）</option>
+            <option value="chrome" id="optMtChrome">瀏覽器內建（免下載）</option>
+          </select>
+        </div>
+        <div class="row" id="mtModelRow"><label for="mtModel" id="mtModelLabel">翻譯模型：</label><input id="mtModel" type="text" value="Xenova/opus-mt-en-zh" spellcheck="false"></div>
         <div class="row"><label for="subScale" id="subScaleLabel">字幕大小</label>
           <select id="subScale"><option value="s" id="optSubS">小</option><option value="m" selected id="optSubM">中</option><option value="l" id="optSubL">大</option></select>
           <button class="action" id="pipBtn" type="button">浮動字幕窗</button>

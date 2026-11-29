@@ -39,3 +39,4 @@ jobs:
           node test_isolation.js
           node test_ga_csp.js
           node test_opencc_lazy.js
+          node test_mt_engine.js
