@@ -23,9 +23,13 @@ assert.strictEqual(applyRules(real, '超過了black wheel的這個架構'), '超
 assert.strictEqual(applyRules(real, '所謂的Black Will呢'), '所謂的Blackwell呢');
 assert.strictEqual(applyRules(real, '唱進臺北大虐戰'), '唱進臺北大巨蛋');
 assert.strictEqual(applyRules(real, 'U阿O比就唱進'), 'YOASOBI就唱進');
+// IVOD 試行（對照公報）收的規則
+assert.strictEqual(applyRules(real, '張景生說史獅級災難'), '張景森說史詩級災難');
+assert.strictEqual(applyRules(real, '需不需要做宜朗的高鐵'), '需不需要做宜蘭的高鐵');
 // 正常詞不能被換
-for (const s of ['扶不起的阿斗', 'NVDR 是存託憑證', 'Jason 說', '黑色的輪子 black wheels']) {
+// 試行時因為會跨詞誤觸而不收的：長官光臨、景觀管理、宣佈會議、主動知會、通情達理
+for (const s of ['扶不起的阿斗', 'NVDR 是存託憑證', 'Jason 說', '黑色的輪子 black wheels', '長官光臨', '景觀管理', '宣佈會議', '主動知會', '通情達理']) {
   assert.strictEqual(applyRules(real, s), s, `不該改：${s}`);
 }
 
-console.log('replace: 15 checks passed');
+console.log('replace: 22 checks passed');
