@@ -27,7 +27,8 @@ check('index.html 沒有內嵌主程式', !/const T = \{/.test(HTML) && !/functi
 check('index.html 只剩小段 inline script（GA 與 SW 註冊）', inlineScripts.length === 2 && inlineBytes < 4000,
   `${inlineScripts.length} 段、${inlineBytes} bytes`);
 check('主程式以 module 方式載入', /<script type="module" src="src\/app\.js"><\/script>/.test(HTML));
-check('index.html 只剩版面（沒有 200 KB 等級的內容）', HTML.length < 40000, `${HTML.length} bytes`);
+// 門檻是為了抓「主程式又被內嵌回來」（200 KB 等級）；版面隨引擎卡片與設定面板成長，2026-11 第八個引擎後約 40.6 KB
+check('index.html 只剩版面（沒有 200 KB 等級的內容）', HTML.length < 50000, `${HTML.length} bytes`);
 
 // ── 2. app.js 只 import，不再自己重新定義已抽出的東西 ──────────────────────
 check('app.js 匯入 i18n／util／vad',

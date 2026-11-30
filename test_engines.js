@@ -25,19 +25,20 @@ const check = (name, pass, detail = '') => {
 
 // ── 1. 註冊表 ─────────────────────────────────────────────────────────────
 const registryBlock = APP.slice(APP.indexOf('const ENGINES = {'), APP.indexOf('async function toggle()'));
-const ids = ['vosk', 'sherpa', 'whisper', 'whistle', 'underdog', 'webspeech', 'moss'];
-check('註冊表有七個引擎', ids.every(id => new RegExp(`${id}:`).test(registryBlock)), ids.join(','));
-// role 的宣告分散在註冊表（4）與各引擎規格／模組（每顆 1 個）：總共 7 顆引擎
-check('每個引擎都宣告 role', (SITE.match(/role: '/g) || []).length === 7,
+const ids = ['vosk', 'sherpa', 'whisper', 'whistle', 'sensevoice', 'underdog', 'webspeech', 'moss'];
+check('註冊表有八個引擎', ids.every(id => new RegExp(`${id}:`).test(registryBlock)), ids.join(','));
+// role 的宣告分散在註冊表（4）與各引擎規格／模組（每顆 1 個）：總共 8 顆引擎
+check('每個引擎都宣告 role', (SITE.match(/role: '/g) || []).length === 8,
   `${(SITE.match(/role: '/g) || []).length} 個 role:（四個在註冊表，其餘在引擎規格／模組）`);
 check('role 只有 live／refine／fallback／cloud',
   ['live', 'refine', 'fallback', 'cloud'].every(r => SITE.includes(`'${r}'`) || SITE.includes(`${r}:`)));
-check('批次引擎使用同一個 factory（whistle／underdog 搬進自己的模組，內部仍是 createBatchPipeline）',
+check('批次引擎使用同一個 factory（whistle／sensevoice／underdog 在自己的模組，內部仍是 createBatchPipeline）',
   ['whisperEngine'].every(name => new RegExp(`const ${name} = createBatchPipeline\\(engineCtx, \\{`).test(APP)) &&
   /const whistleEngine = createWhistleEngine\(/.test(APP) &&
   /const underdogEngine = createUnderdogEngine\(/.test(APP) &&
-  (SITE.match(/createBatchPipeline\(ctx, \{/g) || []).length === 2 &&
-  /id: 'whistle'/.test(SITE) && /id: 'underdog'/.test(SITE));
+  /const senseVoiceEngine = createSenseVoiceEngine\(/.test(APP) &&
+  (SITE.match(/createBatchPipeline\(ctx, \{/g) || []).length === 3 &&
+  /id: 'whistle'/.test(SITE) && /id: 'underdog'/.test(SITE) && /id: 'sensevoice'/.test(SITE));
 
 // ── 2. 只有一份排隊實作 ───────────────────────────────────────────────────
 const drainRefsApp = (APP.match(/drainPromise/g) || []).length;

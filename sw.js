@@ -1,5 +1,6 @@
 'use strict';
 
+// v42：新增 SenseVoice 引擎（src/engines/sensevoice.js、sensevoice-worker.js，外殼要列入；模型 240 MB 放 HF）。
 // v41：同音字字典 dict/homophones.tsv 併入立委與機關名。字典第一次載入後會被存進這個外殼快取
 //      （同源資源 cache-first），所以字典每次重建都要升版，否則已勾選的使用者永遠拿到舊字典。
 // v40：新增同音字自動修正 src/homophone.js（外殼要列入；字典 dict/homophones.tsv 勾選時才下載）。
@@ -29,7 +30,7 @@
 // 而瀏覽器只會比對 sw.js 本身的位元來決定要不要更新 SW —— 只改 worker 不改 sw.js 的話，
 // install 不會重跑、cache.addAll 不會重抓，既有使用者會永遠拿到舊 worker。
 // 升版名同時讓 activate 的清快取邏輯把舊 shell 砍掉。
-const CACHE = 'stt-shell-v41';
+const CACHE = 'stt-shell-v42';
 // 只清「自己的」外殼快取版本。transformers-cache（Whisper 模型）與
 // sherpa-onnx-model-v1（sherpa 的 .data）是模型快取，砍掉會讓使用者重新下載數百 MB，
 // 所以用前綴比對而不是「除了 CACHE 以外全刪」。
@@ -77,6 +78,8 @@ const ASSETS = [
   './src/engines/live.js',
   './src/engines/sherpa-decode.js',
   './src/engines/whistle.js',
+  './src/engines/sensevoice.js',
+  './sensevoice-worker.js',
   './src/engines/underdog.js',
   // 翻譯 worker（約 3 KB）：字幕條一開就會用到，體積可以忽略
   './mt-worker.js'

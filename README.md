@@ -64,6 +64,7 @@ Worker 化之後出現過兩個同型 bug，都是「**Worker 掛掉時的處理
 | sherpa-onnx | 🔒 本機 | 即時串流辨識（WASM） |
 | Whisper | 🔒 本機 | 即時辨識（WebGPU，WASM 退路；tiny/base/small 模型） |
 | Whistle | 🔒 本機 | 即時辨識（WASM，16.9 MB 輕量模型；英德法西義荷波） |
+| SenseVoice | 🔒 本機 | 中文最準的本機選項（WASM，約 240 MB；中英日韓粵自動判斷，停頓分句） |
 | Underdog Bark 3.0 | 🔒 本機 | 英文高準確度（WASM，約 500 MB；比即時慢，RTF ≈ 1.2） |
 | MOSS-Transcribe-Diarize | ☁️ 雲端批次 | 音訊／影片批次轉寫＋說話人分離＋SRT 匯出 |
 
@@ -245,6 +246,10 @@ Whistle 的解碼細節有一堆「寫錯會安靜壞掉」的地方，測試用
 - 另外併入 `dict/extra-words.txt`（手動自訂詞）與 `dict/extra-ly.txt`（立委姓名、部會首長、機關簡稱，
   由 `scripts/build_ly_terms.py` 從本人的 ly-dashboard 專案資料產生；原始來源為中選會選舉資料、
   立法院委員會名單、行政院部會首長頁與政府資料開放平臺機關代碼）。
+- SenseVoice 引擎的資產放在 Hugging Face [cormort/sherpa-sensevoice](https://huggingface.co/cormort/sherpa-sensevoice)：
+  模型為阿里巴巴通義實驗室的 **SenseVoiceSmall**（[FunAudioLLM/SenseVoice](https://github.com/FunAudioLLM/SenseVoice)，
+  FunASR Model License：需標示來源並保留模型名稱），ONNX int8 由 [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
+  轉換；WebAssembly 執行環境為 sherpa-onnx 預建版（Apache-2.0）。授權全文與來源版本見該 repo 的 README。
 
 ## 歷史變更
 

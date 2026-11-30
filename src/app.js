@@ -15,6 +15,7 @@ import { createBatchPipeline } from './engines/batch.js';
 import { createLiveEngine } from './engines/live.js';
 import { decodeSherpa } from './engines/sherpa-decode.js';
 import { createWhistleEngine } from './engines/whistle.js';
+import { createSenseVoiceEngine } from './engines/sensevoice.js';
 import { createUnderdogEngine } from './engines/underdog.js';
 import { downloadInChunks, formatProgress } from './download.js';
 import { collectStorageReport, renderStorageReport } from './storage-debug.js';
@@ -100,6 +101,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     loadWhistle: $('loadWhistleBtn'), clearWhistleCache: $('clearWhistleCacheBtn'),
     whistleProgress: $('whistleProgress'), whistleBar: $('whistleProgressBar'),
     whistleStatus: $('whistleStatus'),
+    senseVoiceConfig: $('senseVoiceConfig'), loadSenseVoice: $('loadSenseVoiceBtn'), clearSenseVoiceCache: $('clearSenseVoiceCacheBtn'),
+    senseVoiceProgress: $('senseVoiceProgress'), senseVoiceBar: $('senseVoiceProgressBar'), senseVoiceStatus: $('senseVoiceStatus'),
     underdogConfig: $('underdogConfig'), underdogBase: $('underdogBaseUrl'), underdogVariant: $('underdogVariant'),
     loadUnderdog: $('loadUnderdogBtn'), clearUnderdogCache: $('clearUnderdogCacheBtn'),
     underdogProgress: $('underdogProgress'), underdogBar: $('underdogProgressBar'),
@@ -634,6 +637,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       [el.loadSherpa, sherpaBaseMatches()],
       [el.loadWhisper, !!whisper.pipe && whisper.model === WHISPER_MODELS[el.whisperModel.value]],
       [el.loadWhistle, whistleEngine.isReady()],
+      [el.loadSenseVoice, senseVoiceEngine.isReady()],
       [el.loadUnderdog, underdogEngine.isReady()]
     ]) {
       button.classList.toggle('done', done);
@@ -650,6 +654,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   const LOADERS = {
     vosk: ['loadVosk', 'voskStatus'], sherpa: ['loadSherpa', 'sherpaStatus'],
     whisper: ['loadWhisper', 'whisperStatus'], whistle: ['loadWhistle', 'whistleStatus'],
+    sensevoice: ['loadSenseVoice', 'senseVoiceStatus'],
     underdog: ['loadUnderdog', 'underdogStatus']
   };
   function syncLoadBar() {
@@ -695,6 +700,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     el.sherpaConfig.classList.toggle('visible', state.engine === 'sherpa');
     el.whisperConfig.classList.toggle('visible', state.engine === 'whisper');
     el.whistleConfig.classList.toggle('visible', state.engine === 'whistle');
+    el.senseVoiceConfig.classList.toggle('visible', state.engine === 'sensevoice');
     el.underdogConfig.classList.toggle('visible', state.engine === 'underdog');
     el.mossConfig.classList.toggle('visible', state.engine === 'moss');
     // Vosk 與 sherpa 的語言由模型決定，隱藏語言選單
@@ -706,11 +712,12 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     const icon = local ? '🔒 ' : '☁️ ';
     el.notice.textContent = icon + (state.engine === 'moss' ? t().mossNotice : (local ? t().localNotice : t().webNotice));
     el.notice.className = 'notice ' + (local ? 'local' : 'partial');
-    el.statusEngine.textContent = { webspeech: 'Web Speech API', vosk: 'Vosk', sherpa: 'sherpa-onnx', whisper: 'Whisper', whistle: 'Whistle (Cactus)', underdog: 'Underdog Bark 3.0', moss: 'MOSS-Transcribe-Diarize' }[state.engine];
+    el.statusEngine.textContent = { webspeech: 'Web Speech API', vosk: 'Vosk', sherpa: 'sherpa-onnx', whisper: 'Whisper', whistle: 'Whistle (Cactus)', sensevoice: 'SenseVoice', underdog: 'Underdog Bark 3.0', moss: 'MOSS-Transcribe-Diarize' }[state.engine];
     el.statusRuntime.textContent = {
       webspeech: t().browserService, vosk: 'WASM / CPU', sherpa: 'WASM / CPU',
       whisper: whisper.device || 'WebGPU / WASM',
       whistle: 'WASM / CPU',
+      sensevoice: 'WASM / CPU',
       underdog: 'WASM / CPU',
       moss: el.mossSpace.value === 'litert' ? 'HF Space / LiteRT' : 'HF Space / CPU'
     }[state.engine];
@@ -719,8 +726,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
 
     // Whistle 只認七種歐洲語言，其他選項一律自動偵測 —— 選單不動，但要講清楚，
     // 否則使用者會以為自己選錯了（行為是對的，只是沒有說明）
-    el.langNote.hidden = state.engine !== 'whistle' && state.engine !== 'underdog';
-    if (!el.langNote.hidden) el.langNote.textContent = state.engine === 'underdog' ? t().langNoteUnderdog : t().langNoteWhistle;
+    el.langNote.hidden = !['whistle', 'underdog', 'sensevoice'].includes(state.engine);
+    if (!el.langNote.hidden) el.langNote.textContent = { underdog: t().langNoteUnderdog, sensevoice: t().langNoteSenseVoice }[state.engine] || t().langNoteWhistle;
 
     prefetchOpencc();       // 這個引擎／語言組合會產出中文就先抓 OpenCC
     updateButtons();
@@ -2237,6 +2244,12 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     syncModelButtons,
   });
 
+  const senseVoiceEngine = createSenseVoiceEngine({
+    ...engineCtx,
+    downloadInChunks,
+    syncModelButtons,
+  });
+
   const underdogEngine = createUnderdogEngine({
     ...engineCtx,
     syncModelButtons,
@@ -2348,6 +2361,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     sherpa: sherpaEngine,
     whisper: whisperEngine,
     whistle: whistleEngine,
+    sensevoice: senseVoiceEngine,
     underdog: underdogEngine,
     webspeech: { role: 'fallback', start: startWeb, stop: stopWeb },
     moss: { role: 'cloud', start: () => showToast(t().mossBatchMode), stop: () => {} },
@@ -2677,17 +2691,17 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     el.copy.textContent = d.copy;
     el.export.textContent = d.export;
     el.clear.textContent = d.clear;
-    el.loadVosk.textContent = el.loadSherpa.textContent = el.loadWhisper.textContent = el.loadWhistle.textContent = d.loadModel;
+    el.loadVosk.textContent = el.loadSherpa.textContent = el.loadWhisper.textContent = el.loadWhistle.textContent = el.loadSenseVoice.textContent = d.loadModel;
     el.loadUnderdog.textContent = d.loadModel;
     el.clearSherpaCache.textContent = d.sherpaClearCache;
-    el.clearWhistleCache.textContent = d.whistleClearCache;
+    el.clearWhistleCache.textContent = el.clearSenseVoiceCache.textContent = d.whistleClearCache;
     el.clearUnderdogCache.textContent = d.underdogClearCache;
     el.pipBtn.textContent = d.pipBtn;
     updateMossButton();
     el.mossSrt.textContent = d.mossSrt;
 
     for (const key of [
-      'engineLabel', 'langLabel', 'optWebspeech', 'optVosk', 'optSherpa', 'optWhisper', 'optWhistle', 'optMoss',
+      'engineLabel', 'langLabel', 'optWebspeech', 'optVosk', 'optSherpa', 'optWhisper', 'optWhistle', 'optSenseVoice', 'optMoss',
       'optUnderdog', 'underdogBaseLabel', 'underdogVariantLabel', 'optUnderdogQ4', 'optUnderdogQ8',
       'subtitleTitle', 'mtToggleLabel', 'mtScriptLabel', 'mtModelLabel', 'subScaleLabel',
       'mtEngineLabel', 'optMtOpus', 'optMtChrome',
@@ -2707,6 +2721,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     $('sherpaHint').innerHTML = d.sherpaHint;
     $('whisperHint').innerHTML = d.whisperHint;
     $('whistleHint').innerHTML = d.whistleHint;
+    $('senseVoiceHint').innerHTML = d.senseVoiceHint;
     $('underdogHint').innerHTML = d.underdogHint;
     $('subtitleHint').innerHTML = d.subtitleHint;
     $('mossHint').innerHTML = d.mossHint;
@@ -2754,7 +2769,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     } catch {}
   }
 
-  const KNOWN_ENGINES = ['webspeech', 'vosk', 'sherpa', 'whisper', 'whistle', 'underdog', 'moss'];
+  const KNOWN_ENGINES = ['webspeech', 'vosk', 'sherpa', 'whisper', 'whistle', 'sensevoice', 'underdog', 'moss'];
   const hasOption = (select, value) => Array.from(select.options).some(o => o.value === value);
 
   function load() {
@@ -2877,6 +2892,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   });
   el.loadWhistle.onclick = () => whistleEngine.load();
   el.clearWhistleCache.onclick = () => whistleEngine.clearCache();
+  el.loadSenseVoice.onclick = () => senseVoiceEngine.load();
+  el.clearSenseVoiceCache.onclick = () => senseVoiceEngine.clearCache();
   el.loadUnderdog.onclick = () => underdogEngine.load();
   el.clearUnderdogCache.onclick = () => underdogEngine.clearCache();
   el.underdogBase.onchange = () => {

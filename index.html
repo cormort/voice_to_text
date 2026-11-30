@@ -221,18 +221,18 @@
     #controlBtn.listening::before { border-radius: 2px }
     #clearBtn:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-weak); color: var(--danger) }
     /* 模型面板：載入＝主色實心，已載入＝綠色＋勾勾，清快取＝紅色外框 */
-    #loadVoskBtn, #loadSherpaBtn, #loadWhisperBtn, #loadWhistleBtn, #loadUnderdogBtn, #mossRunBtn {
+    #loadVoskBtn, #loadSherpaBtn, #loadWhisperBtn, #loadWhistleBtn, #loadSenseVoiceBtn, #loadUnderdogBtn, #mossRunBtn {
       background: var(--accent); border-color: var(--accent); color: var(--on-accent);
     }
     #loadVoskBtn:hover:not(:disabled), #loadSherpaBtn:hover:not(:disabled), #loadWhisperBtn:hover:not(:disabled),
-    #loadWhistleBtn:hover:not(:disabled), #loadUnderdogBtn:hover:not(:disabled), #mossRunBtn:hover:not(:disabled) {
+    #loadWhistleBtn:hover:not(:disabled), #loadSenseVoiceBtn:hover:not(:disabled), #loadUnderdogBtn:hover:not(:disabled), #mossRunBtn:hover:not(:disabled) {
       background: var(--accent-hover);
     }
     button.action.done, button.action.done:hover:not(:disabled) {
       background: var(--success-weak); border-color: var(--success); color: var(--success);
     }
-    #clearSherpaCacheBtn, #clearWhistleCacheBtn, #clearUnderdogCacheBtn, #whisperFileCancelBtn { color: var(--danger) }
-    #clearSherpaCacheBtn:hover:not(:disabled), #clearWhistleCacheBtn:hover:not(:disabled),
+    #clearSherpaCacheBtn, #clearWhistleCacheBtn, #clearSenseVoiceCacheBtn, #clearUnderdogCacheBtn, #whisperFileCancelBtn { color: var(--danger) }
+    #clearSherpaCacheBtn:hover:not(:disabled), #clearWhistleCacheBtn:hover:not(:disabled), #clearSenseVoiceCacheBtn:hover:not(:disabled),
     #clearUnderdogCacheBtn:hover:not(:disabled), #whisperFileCancelBtn:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-weak) }
     #whisperFileBtn.over { border-color: var(--accent); background: var(--accent-weak); border-style: dashed }
 
@@ -481,6 +481,10 @@
             <span class="ecard-top"><span class="ecard-name"></span><span class="ecard-tag local"></span></span>
             <span class="ecard-desc"></span>
           </button>
+          <button type="button" class="engine-card" data-engine="sensevoice">
+            <span class="ecard-top"><span class="ecard-name"></span><span class="ecard-tag local"></span></span>
+            <span class="ecard-desc"></span>
+          </button>
           <button type="button" class="engine-card" data-engine="underdog">
             <span class="ecard-top"><span class="ecard-name"></span><span class="ecard-tag local"></span></span>
             <span class="ecard-desc"></span>
@@ -496,6 +500,7 @@
           <option value="sherpa" id="optSherpa">sherpa-onnx（本機串流）</option>
           <option value="whisper" id="optWhisper">Whisper（本機 WebGPU/WASM）</option>
           <option value="whistle" id="optWhistle">Whistle（本機，16.9 MB）</option>
+          <option value="sensevoice" id="optSenseVoice">SenseVoice（本機，中英日韓粵，約 240 MB）</option>
           <option value="underdog" id="optUnderdog">Underdog Bark 3.0（本機，英文，約 500 MB）</option>
           <option value="moss" id="optMoss">MOSS 會議轉寫（雲端 Space，批次）</option>
         </select>
@@ -556,6 +561,12 @@
         <div class="row"><button class="action" id="loadWhistleBtn" type="button">載入模型</button><button class="action" id="clearWhistleCacheBtn" type="button">清除已快取模型</button></div>
         <div class="progress" id="whistleProgress"><div id="whistleProgressBar"></div></div><div class="model-status" id="whistleStatus"></div>
         <p class="hint" id="whistleHint"></p>
+      </section>
+
+      <section class="panel engine-config" id="senseVoiceConfig">
+        <div class="row"><button class="action" id="loadSenseVoiceBtn" type="button">載入模型</button><button class="action" id="clearSenseVoiceCacheBtn" type="button">清除已快取模型</button></div>
+        <div class="progress" id="senseVoiceProgress"><div id="senseVoiceProgressBar"></div></div><div class="model-status" id="senseVoiceStatus"></div>
+        <p class="hint" id="senseVoiceHint"></p>
       </section>
 
       <section class="panel engine-config" id="underdogConfig">
