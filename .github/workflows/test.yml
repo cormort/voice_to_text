@@ -25,6 +25,8 @@ jobs:
           node test_warnings.js
           node test_vad.js
           node test_homophone.js
+          node test_replace.js
+          node scripts/eval_dict.js --check
           node test_sw_fetch.js
           node test_resample.js
           node test_sherpa_decode.js

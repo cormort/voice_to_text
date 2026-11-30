@@ -20,6 +20,7 @@ import { createUnderdogEngine } from './engines/underdog.js';
 import { downloadInChunks, formatProgress } from './download.js';
 import { collectStorageReport, renderStorageReport } from './storage-debug.js';
 import { buildIndex, correctHomophones } from './homophone.js';
+import { parseRules, applyRules } from './replace.js';
 import { getSharedWarningSink } from './engine-warnings.js';
 import { opfsStore, opfsAvailable } from './opfs.js';
   const CDN = {
@@ -367,12 +368,14 @@ import { opfsStore, opfsAvailable } from './opfs.js';
 
   // 同音字自動修正：勾選後才下載字典（約 1.5 MB gzip）；只修臺灣繁體中文（粵語讀音不同）。
   // 字典還沒載完時原樣輸出，不擋逐字稿。
+  // 精確替換清單（dict/replacements.txt，外文名與非同音誤聽）跟同音字字典一起載入、同一個開關。
   let homophoneIdx = null;
+  let replaceRules = null;
   let homophoneLoad = null;
   function ensureHomophones() {
-    homophoneLoad ||= fetch('dict/homophones.tsv')
-      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
-      .then(text => { homophoneIdx = buildIndex(text); })
+    const text = url => fetch(url).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); });
+    homophoneLoad ||= Promise.all([text('dict/homophones.tsv'), text('dict/replacements.txt')])
+      .then(([tsv, rules]) => { homophoneIdx = buildIndex(tsv); replaceRules = parseRules(rules); })
       .catch(error => {
         console.warn('homophone dictionary failed:', error);
         homophoneLoad = null;
@@ -382,8 +385,10 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       });
     return homophoneLoad;
   }
+  // 先精確替換、再同音字修正：替換後的正確詞（臺北大巨蛋）就不會再被同音修正動到
   function fixHomophones(s) {
-    return el.homophone.checked && chineseVariant() === 'twp' ? correctHomophones(homophoneIdx, s) : s;
+    if (!el.homophone.checked || chineseVariant() !== 'twp') return s;
+    return correctHomophones(homophoneIdx, applyRules(replaceRules, s));
   }
 
   function commit(s) {

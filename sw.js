@@ -1,5 +1,6 @@
 'use strict';
 
+// v45：新增精確替換清單 src/replace.js（外殼要列入）＋ dict/replacements.txt（跟字典一樣 cache-first，改了要升版）。
 // v44：同音字字典重建（自訂詞加入「大巨蛋」）。
 // v43：程式檔（JS／worker／CSS）改 network-first，修部署後第一次開啟「新 HTML 配舊 JS」。
 // v42：新增 SenseVoice 引擎（src/engines/sensevoice.js、sensevoice-worker.js，外殼要列入；模型 240 MB 放 HF）。
@@ -32,7 +33,7 @@
 // 而瀏覽器只會比對 sw.js 本身的位元來決定要不要更新 SW —— 只改 worker 不改 sw.js 的話，
 // install 不會重跑、cache.addAll 不會重抓，既有使用者會永遠拿到舊 worker。
 // 升版名同時讓 activate 的清快取邏輯把舊 shell 砍掉。
-const CACHE = 'stt-shell-v44';
+const CACHE = 'stt-shell-v45';
 // 只清「自己的」外殼快取版本。transformers-cache（Whisper 模型）與
 // sherpa-onnx-model-v1（sherpa 的 .data）是模型快取，砍掉會讓使用者重新下載數百 MB，
 // 所以用前綴比對而不是「除了 CACHE 以外全刪」。
@@ -76,6 +77,7 @@ const ASSETS = [
   './src/storage-debug.js',
   './src/engine-warnings.js',
   './src/homophone.js',
+  './src/replace.js',
   './src/engines/batch.js',
   './src/engines/live.js',
   './src/engines/sherpa-decode.js',

@@ -1,0 +1,1497 @@
+# 正確中文子句快照（2026-11 從 README／ARCHITECTURE／VERIFY／MODELS 擷取）：字典與替換清單不能改動任何一句。
+# 多國語言即時逐字稿工具
+瀏覽器端的語音轉文字工具
+提供**七種辨識引擎**
+MOSS 會議轉寫
+可即時語音辨識
+批次轉寫音檔／影片
+並一鍵輸出標準 SRT 字幕
+- **七種辨識引擎**
+引擎卡片式選擇器標明隱私等級
+🔒 本機／☁️ 雲端
+並附快速開始引導
+- **雙語字幕
+本機翻譯
+兩顆引擎可切——預設 `Xenova/opus-mt-en-zh`
+暖機後快一個數量級
+譯文大字
+原文小字
+只留最近兩句
+可拉成 Document PiP 浮動視窗浮在投影片上
+處理延遲
+`window.__sttMetrics` 供自動化讀取
+預設關閉
+- **即時語音辨識**
+多語言即時轉文字
+搭配音量偵測即時回饋
+空白鍵快速開始／停止
+- **MOSS 會議轉寫**
+拖放音訊／影片檔上傳
+自動轉寫並標示說話人
+可一鍵匯出標準 `.srt` 字幕
+- **繁體中文輸出**
+辨識結果自動簡轉繁
+- **多語言介面**
+中文／英文一鍵切換
+- **匯出／複製／清空**
+逐字稿可複製或匯出 .txt
+MOSS 結果可輸出 .srt
+- **增量渲染**
+長會議逐字稿只增量更新畫面
+不整份重建
+可安裝到桌面／主畫面
+外殼離線快取
+模型檔仍需網路下載
+圖示含 maskable 版本
+### 為什麼是
+理解輔助
+轉錄工具
+這個專案的起點是
+出國開會聽力跟不上
+需要靠文字抓對話
+因此取捨與一般轉錄工具不同
+**延遲優先於準確度
+雙語優先於單語
+離線可用優先於雲端品質**
+完整的設計理由
+延遲預算
+Live／Refine 兩段式架構與後續階段
+## 效能量測
+把 `say` 產生的中文語音餵進 Chromium 的假麥克風
+量每個引擎**阻塞主執行緒多久**
+這支量到的關鍵數字
+單一 chunk 阻塞 **12,295 ms**
+占 25 秒串流的 49.6%
+Worker 化之後為 **0 ms**
+模型下載量
+來源與後續路線見 [MODELS.md](MODELS.md)
+## Worker 退路測試
+Worker 化之後出現過兩個同型 bug
+**Worker 掛掉時的處理**
+不完整 —— 正常操作下永遠
+所以這支測試刻意模擬
+worker 回報載入失敗
+例如 worker 內的 CDN import 被擋
+→ 必須**退回主執行緒**
+  並仍能載入
+少了這層退路
+這些情況會直接判整個引擎死亡
+載入中／**載入成功之後**
+→ UI 不可謊報
+載入鈕必須恢復
+且要退回主執行緒
+有沒有退回主執行緒
+用請求的 `resourceType`
+worker 路徑用 `fetch` 抓膠水層
+主執行緒路徑用 `<script>` 載入
+為了不真的下載 190 MB
+sherpa 的案例會先在 Cache Storage
+種一份假的 `.data`
+> 對照修正前的版本
+跑同一支測試會紅 4 項
+可用來確認
+> 這支測試真的有牙齒 —— 不是只有
+## 引擎列表
+| 引擎 | 處理位置 | 用途 |
+| Web Speech | ☁️ 雲端 | 即時語音辨識 |
+| Vosk | 🔒 本機 | 即時辨識
+支援上傳自訂模型
+| sherpa-onnx | 🔒 本機 | 即時串流辨識
+| Whisper | 🔒 本機 | 即時辨識
+| Whistle | 🔒 本機 | 即時辨識
+16.9 MB 輕量模型
+英德法西義荷波
+| Underdog Bark 3.0 | 🔒 本機 | 英文高準確度
+比即時慢
+| MOSS-Transcribe-Diarize | ☁️ 雲端批次 | 音訊／影片批次轉寫＋說話人分離＋SRT 匯出 |
+## 支援語言
+- 中文 (台灣/中國大陸)
+- 粵語 (香港)
+> ⚠️ **Whistle 只支援英
+波七種語言
+沒有中文
+> **Underdog Bark 3.0 只有英文**
+它是 NVIDIA parakeet-tdt-0.6b-v3 的英文微調
+> 需要中文即時字幕請選 sherpa-onnx
+需要中文批次高準確度請選 Whisper 或 MOSS
+## 使用說明
+1. 選擇辨識引擎
+引擎卡片或下拉選單
+本機引擎首次使用會下載模型
+2. 即時引擎
+允許瀏覽器存取麥克風 → 點
+開始辨識
+→ 說話後文字即時顯示 → 
+停止辨識
+→ 複製或匯出
+拖放或點選音訊／影片檔 → 點
+批次轉寫
+→ 完成後輸出 SRT 字幕
+## 待人工驗證
+有幾件事自動化測不到
+浮動字幕窗需要真實手勢
+Safari 與手機沒有可用的自動化環境
+OPFS 要真的關一次頁
+清單與通過標準在 [VERIFY.md](VERIFY.md)
+新增功能如果只能靠人看
+請寫進那份而不是只留在 PR 描述
+## 儲存空間診斷
+網址加 **?debug=storage** 會顯示配額／已用
+OPFS 實際可寫測試
+寫 1 MiB 再讀回比對
+以及每個 Cache Storage 的佔用
+出國前按一次
+比看載入時間猜可靠
+## 專案結構
+2026-10 之前所有程式都在 `index.html` 裡
+現在拆成
+＋兩個小段 inline script
+引擎載入
+辨識流程
+雙語字幕
+src/engines/batch.js 批次引擎的共用生命週期
+排隊／回壓／啟停／收尾／量測
+src/engines/live.js 串流引擎的共用生命週期
+字幕套用
+src/engines/sherpa-decode.js sherpa 一次解碼迴圈
+可單獨測
+模型下載
+含清除快取
+431 MB 權重下載
+src/i18n.js         中英文案
+src/download.js     大檔下載
+逐段重試
+不支援 Range 的退路
+進度文字
+src/opfs.js         OPFS 可續傳下載
+分段寫入＋斷點續傳
+尚未接到引擎
+src/vad.js          停頓分段
+mt-worker.js        本機翻譯 worker
+sw.js               Service Worker 外殼快取
+v14 起包含 src/*.js 與 src/engines/*.js
+共用 test_src.js 讀取 index.html + src/*.js
+沒有建置步驟
+瀏覽器直接載入 ES module
+GitHub Pages 靜態伺服即可
+把邏輯寫回 index.html
+又長出第二份排隊邏輯
+## 技術說明
+WASM 串流辨識
+npm CDN 載入模型
+呼叫層 `whistle-engine.js` 由 Worker 與主執行緒退路共用一份
+Conway Research 對 `parakeet-tdt-0.6b-v3` 的英文微調
+`underdog/frontend.js` 與 `underdog/tdt.js` 是同一份實作的兩個部分
+會建出無效 pipeline
+固定單執行緒 WASM
+權重存於 `UNDERDOG_CACHE`
+官方 Gradio / 社群 LiteRT
+批次轉寫
+`parseMossGradio` 逐行解析時間戳與說話人
+- 辨識結果以 opencc-js 簡轉繁
+音量偵測使用 **Web Audio API**
+- 偏好設定存於 LocalStorage
+本機模型檔由瀏覽器快取
+外部程式碼
+以 SRI 驗證完整性
+  限制可載入的來源與可連線的端點
+逐字稿與伺服器回應一律走 `textContent`
+沒有注入面
+因為頁面有內嵌 script
+  與 emscripten 系的 WASM 會用到
+CSP 在此主要擋的是
+避免被替換的 CDN 檔案注入執行
+頁面載入 GA4
+統計瀏覽量
+它**刻意沒有 SRI**
+Google 會更新該檔內容
+綁 `integrity` 會讓 GA 靜默失效
+安全邊界交給 CSP ——
+其餘指令沒有放寬
+頁面只送
+沒有自訂事件
+逐字稿與音訊不會進 GA
+使用者自行阻擋該網域不影響任何功能
+  這條一致性
+CSP 放行 ↔ 聲明揭露
+其他同源資產
+  只快取成功的完整回應
+4xx/5xx 與 206 部分內容不進快取
+且不刪除模型快取
+這幾支 Node 測試不需要瀏覽器或測試框架
+`index.html` 的測試直接抽出函式原始碼來跑
+開頭不重複
+短語音丟棄
+主執行緒路徑
+node test_sherpa_download.js      # 分段下載
+單段重試
+不支援 Range 的退路
+整數倍移動平均
+非整數倍內插
+node test_sherpa_worker_api.js    # worker 訊息協定
+不需要模型
+呼叫層參數
+不需要模型
+mel 前處理不變量
+TDT 迴圈規則
+node test_subtitle.js             # 雙語字幕與量測
+該翻／不該翻的判斷
+只翻完整句
+node test_modules.js              # 模組邊界
+主程式不得回流 index.html
+sw 外殼要含 src/*.js
+node test_engines.js              # 引擎介面
+批次與串流引擎共用同一個外殼
+回壓與 session 隔離
+node test_ga_csp.js               # GA 與 CSP／隱私聲明的一致性
+放行清單
+沒有過度放寬
+聲明不實
+node test_opencc_lazy.js          # OpenCC 按需載入
+不得回到啟動路徑
+單次注入
+中文判斷
+node test_mt_engine.js            # 翻譯引擎選單與分流
+兩顆引擎都接上
+這 20 支在 CI 上跑
+主執行緒阻塞量測
+**不在 CI 內** —— 它們要另外準備 `PW_MODULE`
+屬於本機手動執行的量測工具
+需要 16.9 MB 模型檔的
+沒有模型會自動跳過
+不會讓 CI 紅
+node test_whistle_engine.js        # 真模型轉寫
+詞級時間戳
+需要瀏覽器的
+PW_MODULE=/path/to/playwright/index.js node test_worker_fallback.js   # 引擎的 Worker 退路與狀態清理
+### 為什麼要有 `test_sherpa_worker_api.js`
+Worker 化把同一組 sherpa API 變成**兩份實作**
+`index.html` 的主執行緒路徑與 `sherpa-worker.js`
+兩邊只要有一個參數對不上就會壞掉
+而且壞得很安靜 —— 實際發生過
+官方膠水層的簽名是
+於是**每一個音訊塊都丟 TypeError**
+worker 把錯誤包成 `{type:'error', phase:'feed'}` 傳回主執行緒
+而主執行緒的等待器只認 `ready/final/started`
+這個訊息沒有任何人處理 ——
+症狀就是
+**音量 bar 有動
+字幕永遠不出來**
+這支測試用一個**假膠水層**在 Node 裡跑真正的 `sherpa-worker.js`
+`getResult(stream)` 會像真的一樣讀 `stream.handle`
+沒帶參數就丟 TypeError
+會直接紅燈
+**不必下載 200 MB 的模型**
+它同時驗證
+主執行緒的等待器只認這個
+feed 會回非空 `result`
+flush 會補 0.4 秒靜音並回 `final`
+### 為什麼要有 `test_whistle_worker_api.js`
+Whistle 的解碼細節有一堆
+寫錯會安靜壞掉
+測試用**假 module**
+不必下載 16.9 MB
+把它們釘住
+- `needle_load` 的長度參數是 `unsigned long long`
+→ 傳 Number 直接丟
+模型永遠載不起來
+- `needle_transcribe` 的語言只認 `en/de/fr/es/it/nl/pl` 或 `NULL`
+其他代碼要送 `NULL` 自動偵測
+- 超過 30 秒要自己裁
+`word_timestamps` 不開就沒有詞級時間戳
+- worker 的 `error` 一定要帶 `id`
+否則主執行緒的 Promise 永遠不 settle
+畫面卡在
+另外它還守著兩條**實測踩出來的**規則
+1. **解碼只有一份實作**
+`needle` 的底層 API 只出現在 `whistle-engine.js`
+   與 `whistle-worker.js` 都透過它 —— 直接比對 `index.html` 裡有沒有 `_needle_transcribe(`
+   避免重演 sherpa
+兩份實作參數對不上
+字幕永遠空白
+那個 bug 類型
+不能靠路徑推導**
+這份 `needle.js` 建置**沒有**
+Worker 裡它會用 `self.location.href`
+站台根目錄
+抓到 HTML 的症狀是啟動時
+這個 bug 是**在瀏覽器裡用真的 UI 載入模型時才發現的**
+Node 的假 module 測試不會經過路徑推導
+> `sw.js` 的 `ASSETS` 成員時
+必須一起升 `sw.js` 的 `CACHE` 版號
+> worker 檔由 service worker 以 **cache-first** 供應
+而瀏覽器只比對 `sw.js` 本身的位元來決定要不要更新 SW ——
+> 只改 worker 不改 `sw.js`
+`install` 不會重跑
+`cache.addAll` 不會重抓
+既有使用者會永遠拿到舊 worker
+## 隱私說明
+- 🔒 **本機引擎**
+音訊完全不出裝置
+- ☁️ **雲端引擎**
+音訊會送至第三方伺服器處理
+請勿用於敏感性內容
+## 歷史變更
+1. **提取常數**
+將魔法數字統一放至 `CONFIG` 物件
+`copyTranscript` 函式判斷邏輯與 `canExportOrCopy` 不一致的問題
+3. **統一命名**
+`final_transcript_this_turn` 改為駝峰式命名 `finalTranscriptThisTurn`
+4. **新增功能**
+可一鍵清除逐字稿內容
+清空按鈕使用紅色渐变样式
+## 本次優化 (2026-08-23)
+空白鍵在按鈕停用時
+瀏覽器不支援語音／Vosk 模型未載入
+仍會觸發辨識 → `state.recognition` 為 null 拋 TypeError 當機 — 已加停用檢查與空值防護
+麥克風權限被拒或網路錯誤時
+Web Speech 引擎會陷入
+錯誤 → 自動重啟 → 再錯誤
+無限迴圈並連續彈窗 — 致命錯誤改為停止辨識
+僅以 toast 提示一次
+`alert()` 全部改為非阻塞 toast 提示
+本機模型上傳列新增下載提示與連結
+選檔後顯示檔名
+辨識中分頁標題加
+錄音指示
+切分頁也能看到狀態
+點開始後按鈕立即切換為
+停止辨識
+不需等瀏覽器回呼
+避免快速連點重複啟動
+權限詢問途中停止可正確取消
+Vosk 模式音量表不再建立第二個 AudioContext
+與辨識共用同一個
+8. **程式碼品質**
+抽出 `beginNewRecording()` 共用開始錄音邏輯
+`copyTranscript` 判斷與 `MIN_SEGMENTS_FOR_EXPORT` 常數對齊
+## 本次新增 (2026-08-23) — Whisper (WebGPU) 離線引擎
+新增第三個辨識引擎
+完全在瀏覽器本機 GPU 執行
+音訊不出裝置
+不受 Google 不穩／延遲影響
+- 三種模型可選
+首次下載後快取於瀏覽器
+- 預設 small 是為了中英混雜語音的正確率
+實測同一段
+我用 React 寫前端
+遇到 API 的問題
+- 分句轉錄
+用與其他本機引擎同一套 VAD 切段
+0.8 秒靜音或滿 15 秒
+每段獨立送進
+佇列最多排 3 段
+  > 📌 這裡原本寫
+滾動視窗
+每 2.6 秒重新轉錄最近 6 秒
+那是早期實作
+程式碼後來改成
+文件沒跟著改
+- 支援語言與 Web Speech 相同
+中文／粵語／英日韓西法德
+zh-HK 自動映射為粵語 (yue)
+- 硬體偵測
+沒有自動退回 WASM
+較慢但可用
+  transformers.js 4.2.0 的 WASM+q8 會因 decoder 量化錯誤崩潰
+且失敗載入會毒化模型快取
+`@huggingface/transformers@4.2.0` + `onnx-community/whisper-*` 量化模型
+  WASM 退路同樣用 q4
+因為 4.2.0 在 WASM + q8 會出現 decoder 量化錯誤
+## 本次新增 (2026-08-23) — 繁體中文輸出
+辨識結果一律輸出**繁體中文**
+- Vosk 中文模型與 Whisper 預設輸出簡體中文
+現於結果提交前自動轉為繁體
+- zh-TW / zh-CN → 台灣繁中用語
+例如 软件工程师→軟體工程師
+里面→裡面
+- zh-HK → 香港繁中用語
+例如 里面→裏面
+韓文等其他語言不轉換
+原樣輸出
+- Vosk 內建 cn 模型強制轉為繁體
+該模式下語言下拉是隱藏的
+自訂上傳模型依
+辨識語言
+下拉判斷
+瀏覽器快取
+離線時自動略過轉換
+不影響辨識
+## 本次優化 (2026-09-11) — 介面與優勢強化
+1. **引擎卡片式選擇器**
+五種引擎改為情境卡片
+每張標明隱私等級
+🔒 本機／☁️ 雲端
+與一句話定位
+並依所選引擎顯示
+快速開始
+引導步驟
+降低上手門檻
+2. **MOSS 拖放上傳**
+音訊／影片檔可直接拖放進面板
+自動顯示檔名與大小
+3. **SRT 字幕匯出**
+MOSS 轉寫結果
+含時間戳與說話人標籤
+可一鍵輸出標準 `.srt` 字幕檔
+適合直接餵給剪輯軟體
+4. **隱私／狀態視覺化**
+狀態列與引擎卡片統一以 🔒／☁️ 區分本機處理與雲端處理
+音訊處理位置一目了然
+MOSS 模式下按空白鍵不再誤觸發 Web Speech
+Whisper WASM 退回路徑改回 q4 量化
+避免 transformers.js 4.2.0 的 decoder 崩潰
+逐字稿渲染改為增量 append
+只更新新段落
+長會議不再逐次重建整份文字
+## 本次修正 (2026-09-11) — 程式碼審查
+明顯影響辨識品質
+VAD 的前置緩衝把
+當前音訊塊
+算進去後又 push 一次
+   每一句開頭都會餵給 Whisper 一段重複的 128 ms 音訊 — 已修正並加上 `test_vad.js` 回歸測試
+`activate` 原本會刪掉
+除了外殼以外的所有快取
+都被清掉
+   等於每次改版就讓使用者重新下載數百 MB — 現在只清理 `stt-shell-*` 自己的舊版本
+同源請求原本連 4xx/5xx 與 206 部分內容都寫進快取
+留下未處理的 rejection
+Range 請求還可能拿到整份的
+   200 而讓 sherpa 分段下載誤判失敗
+— 現在只快取成功的完整回應
+且大於 64 MB 的二進位檔
+不進外殼快取
+並把寫入交給 `event.waitUntil`
+批次轉寫沒有逾時
+沒有取消
+也沒有 abort — 現在有 3 分鐘停滯偵測
+   30 分鐘絕對上限
+可中途取消
+且轉寫中關頁會跳出警告
+會把上一個檔案的內容寫成新檔名 — 換檔即作廢上次結果
+Web Speech 致命錯誤
+權限被拒
+網路錯誤
+只依賴 `onend` 收尾
+   若瀏覽器沒回呼就會卡在
+且一直擋關頁 — 加上 1.5 秒逾時收尾
+Vosk 內建英文模型仍會被送進 OpenCC
+語言選單是隱藏的
+判斷只看選單
+LocalStorage 的舊值未經驗證就套用
+會讓 `state.engine` 變成空字串
+   狀態卡與引擎卡片對不起來 — 現在會驗證
+同時補上模型來源
+收音靈敏度
+MOSS 運算位置的記憶
+限制 script/connect/worker 來源
+gtag 因為 Google 會更新檔案內容
+無法使用 SRI
+逐字稿的 `copy/export` 可用性判斷改成快取
+不再每個音訊塊都對整份逐字稿做
+MOSS 整批結果改成一次 commit
+不再每段觸發一次重排與捲動
+11. **音訊品質**
+先做整數倍移動平均低通
+避免高頻折疊回語音頻帶
+逐字稿不再整個當成 live region
+interim 每秒更新多次會灌爆螢幕閱讀器
+    改成段落確定後送進隱藏 announcer 並合併播報
+引擎卡片改用 `role="group"` + `aria-pressed`
+補上 maskable 圖示
+原圖示的安全區只剩 2% 邊界
+manifest 移除 portrait 限制
+移除寫入後沒人讀的狀態
+永遠不會成立的
+沒有 CSS 規則的 `.locked` class 與未使用的翻譯字串
+測試時發現
+影響沒有 WebGPU 的機器
+transformers.js 4.2.0 只要試過
+同一個模組實例之後連 `device: 'wasm'` 都會沿用同一個失敗結果
+實測一律回 `no available backend found ... [webgpu]`
+也就是 README 寫的
+    時自動退回 WASM
+其實是壞的
+現在改成先用 `requestAdapter()` 確認有 adapter 才試 WebGPU
+    真的失敗時再換一份全新的模組實例重試 WASM
+headless Chrome 實測 WASM 退路可正常載入
+## 本次新增 (2026-10-10) — Whistle
+16.9 MB 的本機輕量引擎
+把第六個引擎接進本專案
+**它是本專案第一個
+下載量只有兩位數 MB
+的本機引擎**
+但**不支援中文**
+也不是真串流
+  首次載入後存進 Cache Storage
+可自訂模型網址或清除快取
+進 Service Worker 外殼快取
+主執行緒只做訊息搬運
+波七種語言
+自動偵測或用語言選單指定
+  附**詞級時間戳**
+目前 UI 只顯示文字
+資料已從引擎取回
+- 分段方式
+與 Whisper 同一套 VAD
+0.8 秒靜音或滿 15 秒切一段
+每段獨立轉寫
+- 為什麼不用引擎內建的串流 API
+它每一輪都把整個
+  緩衝重新轉寫
+成本隨緩衝成長 —— 本機實測 36 秒音訊共花 113 秒
+跟不上即時
+  分段後是線性成本
+詳細數字見 [MODELS.md](MODELS.md)
+| 項目 | 數字 |
+| 模型下載 | 16,919,407 bytes
+| 引擎初始化 + 模型載入 | 58 ms
+| 3 秒英文音訊轉寫 | 947 ms
+| 30 秒英文音訊轉寫 | 10.6 s
+| 逐字稿正確性 | 
+→ 完全正確
+### 這個功能在瀏覽器裡抓到的一個 bug
+Node 測試抓不到
+第一次用真的 UI 載入模型時
+狀態顯示的是
+模型已就緒
+**主執行緒**
+Worker 路徑其實失敗了
+退路接手
+這份 `needle.js` 建置沒有 `Module.locateFile` 入口
+站台根目錄
+啟動時炸 `expected magic word 00 61 73 6d, found 3c 21 44 4f`
+修法是兩條路徑都把 wasm 位元組用 `wasmBinary` 直接餵進去
+`test_whistle_worker_api.js` 加上回歸斷言
+開通 Google Analytics 並更正隱私聲明
+與 Whistle 同一個 PR
+`main` 上的 `348c0fb` 加了 GA4 追蹤碼
+但**它從來沒有生效**
+頁面的 CSP 沒有放行
+gtag.js 被自己的 CSP 擋掉
+實測證據
+資源紀錄 transferSize = 0
+檔案從頭到尾沒下載
+修法與取捨
+1. **只放行 GA 真正需要的三個來源**
+其餘不放寬
+不能用 `sendBeacon`／`fetch` 時的 pixel 退路
+   `default-src`／`object-src`／`base-uri` 全部維持原樣
+刻意不加**
+Google 會更新 gtag.js 的內容
+綁上去會在某天讓 GA
+   靜默失效
+而且失敗沒有任何畫面提示
+這一條寫進 index.html 的註解
+避免以後有人
+順手補上
+3. **隱私聲明同步更正**
+本頁不含任何分析或追蹤程式
+——裝了 GA 之後這句話就是不實陳述
+   中英文都改成明示揭露
+GA 只用來看瀏覽量與一般流量資訊
+大致地區
+麥克風音訊與辨識結果不會上傳
+也不會送進 GA
+並且說明
+自行阻擋
+   googletagmanager.com 不影響任何功能
+CSP 有放行 ↔ 沒有過度放寬 ↔ 聲明與事實一致
+三件事釘在一起
+   這個坑兩個方向都會踩
+CSP 收緊時忘了 GA
+GA 無聲失效
+或為了 GA 放寬成 `*`
+來源限制形同虛設
+gtag.js 有實際下載
+六個引擎切換與 Whistle 載入不受影響
+## 本次優化 (2026-10-10) — 啟動路徑
+預抓量與 CI
+整體檢視
+量測方法與完整數據見 `voice_to_text-優化檢視-2026-10-10.md`
+後修的六件事
+**只修量得出來
+且幅度對得起風險的地方**
+量完發現不是問題的就不動
+### 1. OpenCC 改成按需載入
+最大的一項
+是整個 App 本體 gzip
+而且它是 parser-blocking 的 `<script src>`
+擺在主 inline script 之前 ——
+等於全頁的 UI 接線
+卡片文字
+按鈕事件
+都要排隊等它
+卡片有字
+按鈕能按
+模擬不載入
+現在改成 `ensureOpencc()` 動態注入
+保留版本鎖定與 SRI
+觸發點有三個
+開始辨識前
+語言選單切到中文
+`updateEngine()` 遇到會輸出中文的引擎
+`traditional()` 在 OpenCC 還沒到時**原樣輸出並順手補抓**
+與舊行為相同的優雅降級
+MOSS 的整批寫入則 `await ensureOpencc()`
+不會整份留簡體
+靜態標籤不得回來
+單次注入
+各種語言組合的判斷
+### 2. Service Worker 不再預抓 needle 引擎
+`install` 的 `cache.addAll` 原本包含 `needle/needle.wasm`
+—— 佔預抓傳輸量的 **81%**
+但只有選 Whistle 的人會用到
+兩者都是同源資產
+`fetch` handler 本來就會在第一次使用時寫進快取
+唯一犧牲的是
+離線後第一次就選 Whistle
+而那個情境本來就不成立
+首次一定要連網下載 16.9 MB 模型
+`CACHE` 依規則升為 `stt-shell-v6`
+### 3. Google Analytics 延後到閒置才下載
+是 App 本體的 4 倍
+改成 `load` 之後用 `requestIdleCallback`
+最多等 3 秒
+沒有 `requestIdleCallback` 的瀏覽器退固定 1.2 秒
+`page_view` 會晚 1–3 秒送出
+極短命的工作階段可能漏記**
+一進來就載
+把 `scheduleAnalytics()` 換成 `loadAnalytics()` 即可
+首次下載模型／引擎前先建好連線
+DNS + TCP + TLS 在手機上 200–400 ms
+HF 還會再 302 到 CDN
+代價是一次閒置連線
+### 5. Whistle 的語言選單加上說明
+Whistle 只支援七種歐洲語言
+選 zh／ja／ko 時會自動偵測
+行為正確
+但 UI 沒有任何說明
+使用者會以為自己選錯
+現在選 Whistle 時語言欄下方會多一行提示
+中英文皆有
+同時修掉 README 裡與程式碼不符的 Whisper 描述
+push 到 main 與 PR 時跑 9 支純 Node 測試
+需要 playwright 的兩支量測工具刻意不進 CI
+要另外準備 `PW_MODULE`
+決定不要動
+避免以後重做
+| 懷疑的地方 | 實測 | 結論 |
+| 每 128 ms 音塊的
+佔預算 **0.02%** | 不是瓶頸 |
+| `render()` 每次重寫整份逐字稿 | 3000 段
+共 **1.8 ms** | 可忽略 |
+| 把 `index.html` 拆成 CSS/JS | 本體 gzip 只有 44.6 KB | 純可維護性
+| Vosk 的 81 MB 模型放 git | 使用者端省不到
+ | 維持原結論 |
+轉錄工具
+即時理解輔助
+這份文件是重構的規格書
+它記錄**為什麼**要改
+改成什麼
+以及每一階段的驗收條件
+程式碼可以慢慢跟上
+該不該加這個功能
+的標準只看這裡
+2026-10 之前的版本
+解決的是
+把語音變成文字
+真正要解決的問題是
+**在國外聽演講時聽力跟不上
+需要靠文字即時抓到對方在說什麼**
+兩者的取捨完全不同
+| | 轉錄工具 | 即時理解輔助 |
+| 首要指標 | 準確度
+ | **端到端延遲**
+| 語言 | 越多越好 | **雙語並行**
+中文是主線
+原文是佐證
+| 網路 | 有網路就好 | **出發前下載完
+會場可離線** |
+| 使用長度 | 單次幾分鐘 | 連續 45–90 分鐘 × 多天 |
+| 眼睛在哪 | 這個分頁 | **投影片上**
+浮動字幕窗
+四個不變的決定
+### 1. Live 層與 Refine 層分開
+串流模型不夠準
+準的模型不串流
+這件事不會因為換模型消失
+麥克風 → AudioWorklet(16 kHz) → VAD 分段
+→ 英文 partial 立刻上字幕
+    │                                   → 句子結束 → 翻譯 → 中文行
+會後整段重跑
+                → 最終雙語逐字稿
+名詞校正
+**RTF ≥ 1 的模型不准進 Live 路徑**
+它的位置是 Refine
+不是即時
+### 2. 翻譯只翻
+已結束的句子
+半句去翻會讓中文一行跳三次
+閱讀體驗比延遲更糟
+英文 partial 先頂著
+實務代價只有 0.5–1 秒
+### 3. 模型下載是
+出發前的事
+用到才下載
+- 模型清單
+全部下載
+- 大權重放 **OPFS**
+可分段寫
+- UI 永遠顯示
+這個引擎要多少 MB
+並且在離線時明確說
+已就緒／未下載
+### 4. 延遲要能被量到
+否則不算做完
+每個引擎
+每次提交都記錄 `capture → commit` 的延遲與 RTF
+HUD 可開可關
+`window.__sttMetrics` 供自動化測試讀取
+延遲預算
+| 階段 | 預算 | 現況
+| 擷取 + worklet | 100–200 ms | 已達成 |
+會場遠場偏脆 |
+增量渲染
+`index.html` 內的小模組
+- `recordSubmit(engine, audioSeconds)` → 回傳一個 `job` 物件
+處理延遲
+輸出字元/秒
+設定區一個
+顯示量測
+開啟後右下角出現小卡
+`處理延遲 1.8 s
+**預設關閉**
+不干擾閱讀
+跑一次真引擎
+假麥克風 + 官方 fixture 音訊
+HUD 有數字且與 `MODELS.md` 的
+實測值同一個量級
+假麥克風餵英文 fixture
+處理延遲 2.73 s
+`處理延遲 2.73s
+批次引擎
+都掛了量測
+語意不同
+暫不計入
+雙語字幕
+同一句有快取
+正規化後當 key
+  - 進度與失敗都回報
+首次載入 7.8 s 實測
+- 主執行緒
+翻譯開啟
+且該句是拉丁字母為主 → 送 MT
+回來的譯文附加在
+不動原文
+  - 中文輸出經既有的 OpenCC 轉繁
+MT 輸出是簡體
+使用者選
+  - 翻譯失敗 → 只顯示原文 + 一次性 toast
+不擋辨識
+三種模式
+同一個資料來源
+| 模式 | 用途 |
+ | 現在的整份逐字稿 |
+| 雙語字幕條 | 固定在頁面底部
+譯文大字
+原文小字
+只留最近 2 句 |
+| 浮動字幕窗
+ | 浮在投影片上
+可拖可縮 |
+PiP 不支援時
+雙語字幕條
+並提示一次
+### 第二顆引擎
+翻譯引擎
+可切到內建 `Translator`
+不下載權重
+模型由 Chrome 的
+三個必須知道的限制
+它**只在 window 曝光**
+所以跑主執行緒
+只翻已結束的句子
+`create()` 第一次要**使用者手勢**
+翻譯開關的 click
+`targetLanguage` 給 `zh-Hant`／`zh-Hans` 兩者 `availability` 都是
+因此**不走 OpenCC**
+暖機後單句 opus-mt 55–121 ms
+冷啟動與跨機器的絕對值不可比
+本文前面的 220–562 ms 是另一次量測
+Safari／Firefox 沒有這個 API
+切過去會提示並退回本機模型
+換引擎會清譯文快取與既有 `segment.zh`
+### 為什麼是 opus-mt-en-zh
+品質**明顯不足於術語**
+国家空间模型
+通热研究
+看得懂大意
+可引用的翻譯
+模型 id 可在面板更換
+例如 `Xenova/nllb-200-distilled-600M` 品質較好但約 600 MB
+尚未實測
+** 端到端驗收
+Whisper tiny + 假麥克風餵英文 fixture
+字幕條同時出現中文與原文
+`棕狐從懶狗上跳過` ／ `The quick brown fox jumps over the lazy dog`
+逐字稿多一行 `↳ 譯文`
+`__sttMetrics` 有延遲與 RTF
+踩到的兩個坑
+1. **transformers.js 4.x 跑不動這顆模型**
+   MT worker 因此固定在 **3.8.1**
+與 Whisper 用的 4.2.0 併存
+互不干擾
+2. **Document PiP 需要真實使用者手勢**
+程式呼叫 `click()` 沒有 transient activation
+用真的滑鼠事件才會成功
+   headless 沒有視窗管理員
+浮動視窗長什麼樣
+還沒有人工確認過 —— 只驗到
+   請求成功
+失敗時的退路
+主視窗字幕條會被收起
+`AsrEngine` 介面與 Live/Refine 分流
+收斂後 `index.html` 不該再出現 `if (engine === 'whistle')` 這種分支
+而 `whisper`／`whistle`／`underdog` 三條批次管線應該共用同一個
+批次引擎已完成
+Whisper／Whistle／Underdog 三個引擎只填
+可不可以開始
+要帶什麼參數
+怎麼推論
+失敗怎麼講
+量測都只有一份
+介面固定為
+`ENGINES` 變成註冊表
+批次引擎直接放 pipeline 物件
+`test_engines.js` 守住三件事
+註冊表每一項都有 role
+`drainPromise` 只准出現在 pipeline 裡
+回壓與 session 隔離的行為
+用假引擎實際跑一次
+把模型載入碼也搬進 `src/engines/*.js`
+目前仍在 `app.js`
+因為它大量讀寫
+`el.*` 進度條與狀態文字
+sherpa／vosk 要收斂成同一介面
+得先讓它們的串流結果走
+那是下一階段
+**串流引擎也收斂了
+給串流引擎同一個外殼
+Worker／主執行緒兩種模式
+怎麼收尾
+換場就不再寫入
+這三件事只有一份實作
+sherpa 的一次解碼迴圈另外抽成 `src/engines/sherpa-decode.js`
+刮 HTML 原始碼
+改成載入真正的模組
+假麥克風餵英文 fixture
+| 引擎 | 結果 |
+en 內建模型 42 MB
+停止後正常收尾 |
+ | 逐字流式輸出
+停止時 flush 出最後一句 |
+**下載樣板也收斂了
+`streamWhole`／`formatProgress` 收成一支 —— sherpa 的 189.8 MB
+Underdog 的 431.9 MB 外部權重都走同一套
+分段 + 逐段重試 + 進度
+這同時是 Phase 3
+換 OPFS 續傳時唯一要改的地方
+刮原始碼
+改成 import 真模組
+**模型載入碼開始搬進引擎模組
+Whistle 已經搬完 ——
+`src/engines/whistle.js` 的 `createWhistleEngine(ctx)` 自己負責下載
+主執行緒退路
+清除快取與推論
+回傳的物件沿用 batch pipeline 的介面再加上
+app.js 只剩 UI 接線
+Underdog 也搬完了
+`src/engines/underdog.js` 自己管 431 MB 權重的下載
+worker 膠水與進度回報
+實測載入 27 s
+轉寫正常
+停止正常
+同一份 recipe 要用在 Whisper 上
+一起剪進模組
+模組內建 pipeline
+回傳時多掛 load／clearCache／isReady
+假麥克風
+Whistle 16.9 MB 模型載入 → 轉寫 → 停止都正常
+**這裡踩到的坑
+`makeAudioBuffer` 從 app.js 搬進 `src/util.js` 時漏了模組層的
+瀏覽器直接 `ReferenceError` —— 但呼叫端的 `try/catch` 只印一行 warn
+有在收音
+字幕永遠不出來
+修法除了補常數
+還加了 `test_util.js` 直接呼叫它
+只有真的跑才會炸
+的錯在 CI 就紅
+外殼重寫
+OPFS 模型管理
+Playwright 假麥克風 e2e
+現在只有本機手動腳本
+Phase 1 之後如果出國開會就夠用
+Phase 3 可以永遠不做
+**已先做的一半
+不再堅持單檔 HTML —— 主程式搬到 `src/app.js`
+`i18n`／`util`／`vad` 抽成獨立模組
+`index.html` 只剩版面
+沒有引入建置步驟
+瀏覽器直接載 ES module
+因為 GitHub Pages 是靜態託管
+多一層 bundle 只換到 TypeScript
+代價是每次改動都要 build + 驗證產物
+邏輯又長回 index.html
+明確不做
+- **Web Speech 不當主力**
+延遲與隱私都不確定
+- **引擎不再
+等權並列
+每個引擎有角色
+使用者不必在會議前選模型
+- **不用 VAD 分段硬套非串流模型做即時**
+這是 Underdog 接線時最勉強的一段
+- **不在 Cache Storage 存大權重**
+現況 900 MB 峰值就是這樣來的
+儲存空間診斷
+配額／已用
+是否已申請持久化
+**真的寫 1 MiB 進 OPFS 再讀回比對**
+寫得進去不代表寫對了
+每個 Cache Storage 的筆數與位元組
+卡片可複製 JSON
+報告同時掛在 `window.__storageReport` 供自動化讀取
+存在的理由
+OPFS 那次事故是
+配額不足 → 靜靜退回 → 每次重抓 431.9 MB
+畫面上完全看不出來
+與其用載入時間猜
+不如出國前打開這頁看一眼
+**實機量測
+**這推翻了
+OPFS 配額不足
+的假設** —— headless profile 的 OPFS 是寫得進去的
+那次變慢
+另有原因
+待查兩個方向
+1. worker 內 `opfsAvailable()` 與 Range probe 是否其實失敗了
+失敗只送到 console
+2. 432 MB 用大量 append 寫入的實際速度
+中斷後檔案大小是否如預期可見
+續傳邏輯每次都會從頭寫
+要重接之前
+先把這兩點接上 UI 告警
+再在真機量
+首次／中斷／續傳／第二次載入
+四個數字
+### 接回去的結果
+上次接 OPFS 只看到
+查不出原因
+這次先做護欄再接
+**警告歷史立刻指出真正的 bug**
+續傳後的檔案不完整
+請重新下載
+`fetchBytes(url, cache, onProgress, label)` 有些呼叫端只傳三個參數
+五個檔案全寫進同一個 key
+所以每次都判定
+續傳後不完整
+→ 下次又重抓 431.9 MB
+補上 `label = label || url 的檔名` 之後
+| 項目 | 結果 |
+五個都正確 |
+| 第一次載入 | **102 s**
+| 第二次載入
+**首次載入的回歸
+不能直接上線**
+所以預設仍走 Cache Storage
+`?opfs=1` 才啟用續傳
+要預設開之前先做兩件事
+1. 分段大小 8 MB → 32 MB
+或整段一次寫
+把 54 次 OPFS 交易降下來
+寫完再從頭組一份 432 MB 的 Uint8Array
+——直接讀回 OPFS 那一次就夠
+**review 後補的三個修正
+- **預設路徑不再記假警告**
+每個檔案都會記一筆
+此環境沒有 OPFS
+現在只有
+要求了 OPFS 卻拿不到
+- **key 帶網址雜湊
+OPFS key 從 `underdog/<檔名>` 改成 `underdog/<網址雜湊>-<檔名>`
+旁邊存一份 `.meta`
+  已寫入的前段只有三項都一致才續傳
+HF 換了檔或換了資產位置就從 0 重抓
+不會拼出新舊混雜的壞檔
+  HF 的 206 回應有 `ETag`
+CORS 也開放讀取
+小檔與 CDN 上的大檔都實測過
+舊格式的 key 載入時會順手刪掉
+- **寫入改用 `createSyncAccessHandle`
+每段寫完就 `flush`
+位元組直接落在檔案裡
+  `createWritable` 要等 `close()` 才把暫存檔換上去
+所以**關頁
+當掉時這一輪寫的全部消失**
+宣稱的續傳其實只對
+網路錯誤
+寫到 512 KB 時直接 `terminate()` worker
+  新 worker 從 524,288 續傳
+結果與直接下載逐位元組相同
+手動改壞 `.meta` 的 ETag 後會從 0 重抓
+  432 MB 首次載入的時間還沒重測 —— 少了 `close()` 時的整份搬移
+預期會比 102 s 快
+但上面兩個待辦仍然要做
+跨來源隔離
+Underdog 多執行緒
+多執行緒 WASM 需要 `SharedArrayBuffer`
+而它只在頁面 `crossOriginIsolated` 時存在
+也就是要帶
+GitHub Pages 不能設標頭
+所以改由 **sw.js 在所有同源回應上補**
+`require-corp` 會把它們全擋掉
+`credentialless` 只是讓跨來源 no-cors 請求不帶 cookie
+- 第一次造訪時頁面還沒被 SW 控制
+拿不到標頭 → SW 接手後重整一次
+載入時沒有 controller
+  SW 更新時不重整
+錄音中不能被打斷
+等於沒有 COEP
+頁面照常
+Underdog 維持 1 執行緒
+暖機一次後取三次
+| | 轉寫 11 秒音訊 | RTF |
+隔離後自動選
+兩者逐字稿完全相同
+比即時慢
+追得上即時
+§一的判準
+在桌機上不再擋它
+手機核心少
+要另外量
+隔離後確認過
+GA 都照常載入
+console 沒有錯誤
+**浮動字幕窗
+測試用的內建瀏覽器本來就開不了 PiP 視窗
+未隔離的線上版同樣失敗
+要在真的 Chrome 裡確認一次
+### 跨來源隔離的兩個限制
+不會進入 cross-origin isolated
+因此永遠單執行緒
+  功能正常
+只是慢 2–3 倍
+不要當成壞掉
+- **首次載入多一次重整**
+第一次造訪時頁面還沒被 Service Worker 接管
+  所以會自動重整一次
+載入時沒有 controller
+之後的 SW 更新不會打斷錄音
+- **執行緒數寫進狀態列**
+`模型已就緒
+`跨來源隔離｜執行緒 4／核心 6`
+隔離失效時畫面不會報錯
+只會變慢
+所以必須看得見
+- **PiP 尚未人工驗證**
+headless Chrome 與 in-app browser 都打不開浮動視窗
+需要真實使用者手勢
+只能在實機 Chrome 按一次
+浮動字幕窗
+### 跨來源隔離的三個限制
+不會進入 cross-origin isolated
+因此永遠單執行緒
+功能正常
+只是慢 2–3 倍
+不要當成壞掉
+- **首次載入多一次重整**
+第一次造訪時頁面還沒被 Service Worker 接管
+所以自動重整一次
+載入時沒有 controller
+之後的 SW 更新不會打斷錄音
+- **執行緒數要看得見**
+狀態列 `模型已就緒
+`?debug=storage` 的 `跨來源隔離｜執行緒 4／核心 6`
+隔離失效時畫面不會報錯
+只會變慢
+所以必須有數字
+- **PiP 尚未人工驗證**
+headless Chrome 與 in-app browser 都打不開浮動視窗
+需要真實使用者手勢
+只能在實機 Chrome 按一次
+浮動字幕窗
+# 待人工驗證清單
+最後更新
+這份文件只放**自動化測不到
+必須有人開真的瀏覽器按一次**的項目
+每一項都寫清楚
+為什麼測不到
+通過標準是什麼
+目前狀態
+避免下次有人
+以為它已經驗過
+或以為它壞了
+> 現在有 19 支 Node 測試在 CI 跑
+另外兩支需要 `PW_MODULE`
+本來就不在 CI
+> 下面這些是連那兩支都蓋不到的部分
+## 1. 浮動字幕窗
+| 為什麼測不到 | `documentPictureInPicture.requestWindow()` 需要**真實使用者手勢**
+程式呼叫 `element.click()` 沒有這個授權
+會直接丟 `NotAllowedError`
+headless Chrome 沒有視窗管理員
+in-app browser 完全打不開 PiP 視窗
+| 怎麼做 | 用**實機 Chrome**
+選一個引擎並載入模型
+**浮動字幕窗**
+| 通過標準 | ① 彈出一個獨立的小視窗
+② 視窗裡有字幕條
+譯文大字
+原文小字
+而且與主視窗同步更新
+③ 主視窗的頁內字幕條會收起來
+④ 關掉浮動視窗後
+主視窗的字幕條**自己回來**
+`subtitleTargets()` 的收尾邏輯
+| 目前狀態 | 程式路徑已實作
+失敗時的退路
+toast + 頁內字幕條
+2026-10-25 實機使用時踩到 ④ 失敗
+關過一次浮動窗
+主視窗字幕就不見
+主字幕條改成只用 `hidden` 控制
+並以 popup 代替 PiP 的 headless 腳本驗過開關兩輪
+**修正後尚待實機再按一次**
+| 已知風險 | 若拿不到 `documentPictureInPicture.window`
+`subtitleTargets()` 會把它當成
+並恢復頁內字幕條
+這條有寫在程式裡
+但沒有實機走過
+| 為什麼測不到 | 手上只有 Windows Chrome
+Safari 沒有可用的自動化環境
+| 預期行為 | Safari 忽略 `Cross-Origin-Embedder-Policy: credentialless` → **不會**進入 cross-origin isolated → Underdog 固定單執行緒
+狀態列會顯示 `×1`
+`?debug=storage` 顯示 `❌ 未隔離`
+功能應完全正常
+首次載入仍會多一次重整
+重整無害
+| 怎麼做 | macOS / iOS Safari 開站台
+看三件事
+① 頁面正常載入
+沒有白畫面
+② 任一引擎
+能載入並辨識
+③ 狀態列顯示 `×1` 而不是報錯
+| 通過標準 | 功能正常
+`?debug=storage` 的隔離欄位顯示 ❌
+預期如此
+| 目前狀態 | 未測
+**不要把 `❌ 未隔離` 當成故障回報
+執行緒數與熱降頻
+| 為什麼測不到 | 桌面 Chrome 的 6 核心不代表手機
+手機核心少
+又會熱降頻
+11 秒的 clip 看不出來
+| 怎麼做 | 用要帶去會場的那支手機開站台 → 載入 Underdog → 播一段 **3–5 分鐘**的英文音檔
+看狀態列的 `×N` 與 `__sttMetrics` 的 RTF
+| 通過標準 | RTF < 1
+追得上即時
+代表該手機不適合跑 Underdog 即時字幕
+| 目前狀態 | 完全沒量
+`pickThreads()` 會依 `hardwareConcurrency` 降執行緒
+但**沒有任何實機數字**
+真的斷一次
+— **只在 headless 驗過**
+| 為什麼要人工 | `test_opfs.js` 用假 store 驗邏輯
+真要確認
+關頁／當掉之後還接得回去
+得在實機把下載打斷
+| 怎麼做 | 開 `?opfs=1` → 載入 Underdog
+→ 進度到一半時**直接關掉分頁**
+或關掉整個 Chrome
+→ 重開同一頁
+再按載入 → 觀察進度條是否從斷點接下去
+| 通過標準 | 進度不是從 0 開始
+看得到半套檔案
+完成後是 431.9 MB
+警告紀錄裡有一行
+| 目前狀態 | 邏輯與 sync-access-handle 的寫入都已驗
+worker 被 terminate 的測試也在 `test_opfs.js`
+但**沒有在真的關頁情境走過**
+## 已經自動化守住
+不需要人工做的
+以下這些以前需要人看
+現在 CI 會紅
+- 隔離標頭
+一次重整
+執行緒數選擇 → `test_isolation.js`
+- OPFS 續傳／換來源／損壞重來 → `test_opfs.js`
+- worker 警告是否進得了 UI
+去重與否 → `test_warnings.js`
+- 診斷頁的配額／OPFS 可寫／快取統計 → `test_storage_debug.js`
+- 引擎介面一致性
+批次／串流共用外殼
+- 逐字稿在重新載入後還在 → `test_persist.js`
+## 這份文件什麼時候要改
+- 任何一項驗完 → 把狀態改成
+瀏覽器版本
+- 新增一項需要人工的事 → 先寫進來再開工
+不要只留在 PR 描述或對話裡
+- 若某一項開始能被 CI 覆蓋 → 移到
+已經自動化守住
+那個區塊
+並把測試名稱寫上
+# 模型交付
+下載量與後續路線
+這份文件記錄**每個引擎實際要下載多少**
+哪些東西現在放在哪裡
+以及三條還沒做但值得做的路線
+數字都是在本機實測
+不是估算
+## 目前的下載量與來源
+| 引擎 | 首次下載 | 來源 | 之後 |
+| Web Speech | 0 | 瀏覽器/Google 雲端 | 不需模型 |
+實測 base 載入 10.5–12 s
+ | 瀏覽器模型快取 |
+只有選它才會抓
+### 把 Vosk 的 zip 搬到 HF —— 目前評估是
+先不要做
+搬走唯一買到的東西是 **clone / CI / Pages 部署變快**
+使用者端一毛都沒省
+還是要抓 81 MB
+而要真的省到
+代價比想像中大
+所以這條先擱著
+等 clone 或部署真的慢到有感再說
+`git rm --cached` 不會讓 repo 變小
+** 兩個 blob 是在 `6bb5145` 進來的
+之後永遠留在
+不再帶它們
+每次 clone 照抓
+要降到 ~0.5 MB 必須用 `git filter-repo` 改寫歷史再 force-push —— 那會弄壞所有既有的 clone
+與未合併的 PR
+是另一個層級的決定
+不是收尾步驟
+原本寫的
+sw.js 靠 64 MB 外殼快取硬扛
+超過就不要快取
+的上限保護
+不是為 zip 設的機制
+而且單顆 zip 是 42/40 MB
+本來就在上限內
+自從 `48e98e5` 之後
+Vosk 的 zip 改由 `fetchVoskPackage` 用 Range 分段抓
+存進自己的
+根本不會經過外殼快取
+### 真的要搬的時候
+需要在你的 HF 帳號操作
+# 1) 建一個模型 repo
+或用現有的
+把兩個 zip 傳上去
+# 2) index.html 的 VOSK_MODELS 路徑改成 HF resolve 網址
+# 3) 確認 CSP 的 connect-src 已含 huggingface.co
+# 4) 停止追蹤
+只是不再新增
+# 5) 真正要省空間才做這步 —— 改寫歷史並 force-push
+會弄壞所有既有 clone
+## 下載進度回報的現狀
+| 引擎 | 進度 | 說明 |
+| Whisper | ✅ 真實百分比 | 走 `whisper-worker.js` 的 `progress_callback`
+狀態列會顯示 `53%
+| Vosk | ✅ 真實百分比與 MB | `48e98e5` 起改由 `fetchVoskPackage` 自行分段下載
+狀態列會顯示 `21.4 / 41.9 MB
+抓完用 blob: URL 交給 `createModel` |
+| sherpa | ✅ 真實百分比與 MB | 自行 `fetch` 190 MB 的 `.data` 並累計位元組
+狀態列會顯示 `Downloading 64.0 / 189.8 MB
+| Underdog | ✅ 真實百分比與 MB | 下載與解碼都在 `underdog-worker.js` 裡
+逐檔回報
+狀態列會顯示 `正在下載模型 encoder_model_q4f16.onnx_data 268.9 / 431.9 MB
+| Whistle | ✅ 真實百分比與 MB | 與 sherpa 同一支 `downloadInChunks`
+單一 16.9 MB 檔案
+狀態列會顯示 `正在下載模型 8.4 / 16.1 MB
+數字與取捨都在這裡
+是**目前本專案
+下載量最小的本機引擎**
+一顆 16.9 MB 的 `.cact` 檔 + 同源的 986 KB `needle` WASM 引擎
+進 Service Worker 外殼快取
+七種語言
+**沒有中文
+| 音訊長度 | 一次轉寫耗時 | RTF | time to first token |
+引擎上限
+瀏覽器裡
+真的 Service Worker 快取
+引擎初始化 + 模型載入 **58 ms**
+3.03 秒英文音訊轉寫 **947 ms**
+逐字稿與詞級時間戳都正確
+### 為什麼用 VAD 分段
+而不是引擎內建的串流 API
+可選的即時介面
+但實測**跟不上即時**
+它每一輪都把整個緩衝重新轉寫
+成本隨緩衝成長
+餵 1 秒音訊
+緩衝 10 秒時單輪要 3.4 秒
+緩衝 30 秒時單輪 1.4–7 秒
+36 秒音訊總共花 **113.7 秒
+這不是接線問題
+是那個 API 的設計
+區域一致性合議／local agreement
+配上 WASM 速度的必然結果
+所以 Whistle 走**與 Whisper 同一套 VAD 分段**
+0.8 秒靜音或滿 15 秒切一段
+每段獨立轉寫
+成本線性
+代價是字幕比 sherpa 的真串流慢一到兩秒
+定位上兩者互補
+**要真串流低延遲
+要極小下載量
+### 引擎檔不預抓
+它們只有選 Whistle 的人會用到
+預抓等於讓每個訪客多付約 360 KB
+兩者都是同源資產
+Service Worker 的 fetch handler 會在第一次使用時寫進快取
+用過一次 Whistle 之後 `stt-shell-v6` 就出現 `/needle/needle.js` 與 `/needle/needle.wasm`
+代價只有
+離線後第一次就選 Whistle
+而那本來就不可能 —— 首次使用一定要連網下載 16.9 MB 模型
+### 一個只有真瀏覽器才抓得到的 bug
+這份 `needle.js` 建置**沒有** `Module.locateFile` 入口
+整支膠水層只有一個內部
+Worker 裡的 `scriptDirectory` 取自
+`self.location.href` = 站台根目錄
+於是它去抓 `<站台根>/needle.wasm`
+抓到 HTML 後炸
+Node 的假 module 測試不會經過路徑推導
+所以是**在瀏覽器裡用真 UI 載入模型時才發現**的
+畫面顯示
+模型已就緒
+主執行緒
+退路接手
+兩條路徑都用
+`wasmBinary` 把位元組直接餵給引擎
+並在 `test_whistle_worker_api.js` 留下回歸斷言
+—— 英文最準
+但比即時慢
+是 **NVIDIA `parakeet-tdt-0.6b-v3` 的英文微調**
+[ONNX 版](https://huggingface.co/ai-ecoverse/Underdog-Bark-3.0-ONNX) 由 ai-ecoverse 匯出
+### 為什麼不能接 sherpa
+這份匯出**不是** sherpa 的 transducer 介面
+decoder_joint 一步吃一格
+sherpa 的 NeMo transducer 期待的是另一組名稱與
+權重佈局
+所以這裡自己走 onnxruntime-web
+`underdog/tdt.js` 的貪心 TDT → SentencePiece 還原
+整條鏈路都在 `underdog-worker.js`
+音訊是官方 fixture 的 2.67 秒英文
+| 項目 | 數字 | 備註 |
+| mel 前處理 | **44–61 ms** | 與 `fixture/input_features.npy` 的最大差 **9.6e-5**
+tdt.py 自己對 torch 的差也是 ~1e-4
+2026-10 起由 sw.js 補標頭後**已採用**
+跨來源隔離
+ | 每步一次 session.run
+| 端到端 RTF | **約 1.2** | 比即時慢
+定位是高準確度批次／段落
+不是即時字幕 |
+| 首次載入 | **31.6 s**
+ | 之後由 `UNDERDOG_CACHE` 命中
+| 記憶體峰值 | **約 900 MB** | JS 端 432 MB
+手機請勿嘗試 |
+q4f16 在瀏覽器跑出來
+對 fixture 的 token 串流與官方 parity 表裡的 q4f16 完全一致
+Node 的單執行緒路徑則與 PyTorch **token 與 duration 逐項相同**
+文字 `the quick brown fox jumps over the lazy dog` 在兩邊都一致
+量化越重失真越明顯
+q8 只有 4/20 段與 PyTorch 的 token 完全相同
+所以**不要**拿 q8/q4f16 的 token 去對 PyTorch
+要比的是文字
+### WebGPU 與它的坑
+ORT 1.30 的 WebGPU EP 對這份 q4f16 圖**建出無效的 compute pipeline**
+輸出空字串
+瀏覽器端下載
+所以這個引擎固定在
+### 一個只有真瀏覽器才抓得到的 CSP 坑
+import jsdelivr 上的 `ort.wasm.min.mjs` —— 那一步
+`script-src` 放行就夠
+實測在沒有 CSP 的頁面完全正常
+但 ORT 初始化 WASM 時會**再從自己的
+模組網址開一個 proxy worker**
+那一步受 `worker-src` 管
+只寫 `worker-src 'self' blob:` 會讓
+整個 worker 建不起來
+而失敗訊息是**空的**
+`Target.setAutoAttach` 進 worker 才看得到
+現在 `worker-src` 多了 `https://cdn.jsdelivr.net`
+本來就在 `script-src` 裡
+等於沒有放寬來源
+### 分段策略
+模型本身非串流
+所以沿用 Whisper/Whistle 那套 VAD
+**0.8 秒靜音或滿 15 秒**送一段
+字幕延遲 vs 長脈絡準確度
+RTF 1.2 意味著佇列會慢慢落後
+超過就丟最舊的一段並提示一次
+## 三條還沒做的路線
+本機批次
+—— 評估後決定不做
+Tencent 的 AuK 專案內附的本地 ASR 就是 **SenseVoiceSmall**
+它的價值在**檔案／批次轉寫**
+準確率遠高於 `vosk-model-small-*`
+而且仍在
+可取代或補強 MOSS 雲端那條
+保住隱私
+**但要注意兩件事**
+- SenseVoice **不是串流模型** → 不要放進即時路徑
+- 現有的 sherpa 路徑是
+模型已包進 `.data`
+換模型要用
+  sherpa-onnx 的 WASM 建置流程把 SenseVoice 的 onnx 用 `--preload-file` 包一份新的 `.data`
+  再上傳到 HF
+然後用設定頁既有的
+資產位置
+欄位指過去
+**這一步需要 emscripten 建置環境**
+  不是改幾行 JS 就能完成
+** 代價是要長期養一套 C++／emscripten 建置流程
+外加另一份約 200 MB 的 HF 資產
+要託管與維護
+買到的是一個**非串流的批次引擎**
+但批次這格已經有 MOSS
+這格 Whisper small 已經站著了
+它唯一補的洞其實沒有空著
+投入與回報不成比例
+哪天 Whisper 在批次品質上真的不夠用
+再回來看這條
+### 2. 更大的 Whisper 模型
+現在才可行
+模型推論不再阻塞主執行緒 —— 這解鎖了以前不敢用的選項
+或多語 turbo 的 ONNX 版本
+在 WASM 下會慢
+但**不會再讓 UI 凍結**
+拖檔批次轉寫
+而不是即時
+WebGPU 可用時差距會更明顯
+語音生成與編輯
+—— 不是 STT 優化
+[Tencent-Hunyuan/AuK](https://github.com/Tencent-Hunyuan/AuK) 是**語音生成與編輯**的基礎模型
+語音內容編輯
+歌詞編輯
+音高/語速編輯
+全篇沒有 streaming / real-time 字樣 → **它不會讓即時辨識變快或變準**
+它對這個專案真正有用的地方是
+| AuK 能力 | 可以做成 | 代價 |
+| zero-shot TTS | 朗讀逐字稿
+用你的聲音唸出 SRT | 需 GPU + Python 服務
+瀏覽器端零安裝
+定位衝突 → 只能當**可選後端** |
+| speech content editing | 錄音後製
+替換／插入／刪除某段內容並保留聲音 | 同上
+離線批次工具 |
+| whisper conversion | 把氣音／耳語轉成正常語音 | 特殊情境 |
+| SenseVoiceSmall | 見上方路線 1 | 需 WASM 建置 |
+## 怎麼自己量
+node test_speech_perf.js                       # 量 vosk 與 whisper 的主執行緒阻塞
+PERF_SECONDS=30 PERF_MAX_BLOCK_MS=200 node test_speech_perf.js   # 可接 CI 的門檻
+量到的基準
+`say` 產生的中文語音餵假麥克風
+| 引擎 | 25 s 串流長任務 | 最長單次 | 主執行緒 heap |
