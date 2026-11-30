@@ -39,8 +39,17 @@ assert.ok(/typeof window\.Translator === 'function'/.test(site), '缺少 Transla
 assert.ok(/mtChromeUnsupported/.test(site), '缺少「不支援」文案的引用');
 assert.ok(/NotAllowedError[\s\S]{0,80}mtChromeNeedsGesture/.test(site), '沒有把 NotAllowedError 轉成手勢提示');
 
-// 5b) 翻到一半換引擎／字形，結果要丟掉
+// 5b) 翻到一半換引擎／字形，結果要丟掉；建立中若已被停用或換引擎，不得再重建 Chrome Translator
 assert.ok(/engine !== mt\.engine \|\| script !== mt\.script/.test(site), 'processMtQueue 沒有丟棄過期的譯文');
+assert.ok(/if \(mt\.enabled && mt\.engine === MT_ENGINE_CHROME\) return ensureChromeMt\(\);/.test(site),
+  'ensureChromeMt 在建立途中被換引擎或關閉時不該重試重建');
+
+// 5c) 換引擎／字形時應清空舊佇列；譯文後到只原地更新 segmentNodes，不整份重建
+assert.ok(/el\.mtScript\.onchange = \(\) => \{[\s\S]*?mt\.queue = \[\];/.test(site), 'mtScript.onchange 沒有清空 mt.queue');
+assert.ok(/el\.mtEngine\.onchange = \(\) => \{[\s\S]*?mt\.queue = \[\];/.test(site), 'mtEngine.onchange 沒有清空 mt.queue');
+assert.ok(/function applyTranslation\(segment, zh\) \{[\s\S]*?segmentNodes\.get\(segment\)/.test(site),
+  'applyTranslation 沒有使用 segmentNodes 原地更新');
+assert.ok(/state\.pipe\.dispose\?\.\(\)/.test(worker), 'mt-worker.js 切換模型前沒有釋放舊管線');
 
 // 6) 設定要能記住，而且舊值要驗證
 assert.ok(/mtEngine: el\.mtEngine\.value/.test(site), 'save() 沒有存 mtEngine');

@@ -383,6 +383,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   }
 
   let renderedSegments = 0;
+  const segmentNodes = new WeakMap();
   let effectiveCount = 0;
   let effectiveCountRef = null;
   let effectiveCountLen = -1;
@@ -406,18 +407,31 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     return segment.zh && mt.inTranscript ? `${base}\n   ↳ ${segment.zh}` : base;
   }
 
-  // full=true 用在「譯文後到」與清空／換場：整份重建（段落數多時會被呼叫端擋掉）
+  // full=true 用在清空／換場：整份重建；每段各自一個 TextNode，譯文後到時只需 O(1) 原地更新該節點
   function renderTranscript(full = false) {
     if (full || state.segments.length < renderedSegments) {
-      el.final.textContent = state.segments.map(segmentLine).join('\n');
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < state.segments.length; i++) {
+        const segment = state.segments[i];
+        const node = document.createTextNode((i ? '\n' : '') + segmentLine(segment));
+        segmentNodes.set(segment, node);
+        frag.appendChild(node);
+      }
+      el.final.replaceChildren(frag);
       renderedSegments = state.segments.length;
       return;
     }
     if (state.segments.length > renderedSegments) {
       // 只 append 新的文字節點：整份重設 textContent 的成本隨逐字稿長度線性成長
       // （實測 10,000 行時每段 27 ms → 11 ms）
-      const delta = state.segments.slice(renderedSegments).map(segmentLine).join('\n');
-      el.final.append((renderedSegments ? '\n' : '') + delta);
+      const frag = document.createDocumentFragment();
+      for (let i = renderedSegments; i < state.segments.length; i++) {
+        const segment = state.segments[i];
+        const node = document.createTextNode((i ? '\n' : '') + segmentLine(segment));
+        segmentNodes.set(segment, node);
+        frag.appendChild(node);
+      }
+      el.final.append(frag);
       renderedSegments = state.segments.length;
     }
   }
@@ -1494,7 +1508,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   const mt = {
     enabled: false, model: MT_DEFAULT_MODEL, script: 'zh-Hant', inTranscript: true,
     engine: 'opus',
-    worker: null, seq: 0, pending: new Map(), loadPromise: null, loadedModel: null,
+    worker: null, seq: 0, pending: new Map(), loadPromise: null, loadingModel: null, loadedModel: null,
     queue: [], busy: false, cache: new Map(), warningShown: false, translated: 0,
   };
   let pipWindow = null;
@@ -1551,19 +1565,27 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     // 內建引擎沒有 worker、沒有下載進度，走另一條路
     if (mt.engine === MT_ENGINE_CHROME) { await ensureChromeMt(); return; }
     if (mt.loadedModel === mt.model) return;
-    if (mt.loadPromise) return mt.loadPromise;
-    mt.loadPromise = (async () => {
+    if (mt.loadPromise && mt.loadingModel === mt.model) return mt.loadPromise;
+    const model = mt.model;
+    const loadPromise = (async () => {
       el.mtStatus.textContent = t().mtLoading;
       el.mtStatus.className = 'model-status';
-      await mtRequest({ type: 'load', model: mt.model });
-      mt.loadedModel = mt.model;
-      el.mtStatus.textContent = t().mtReady;
-      el.mtStatus.className = 'model-status success';
+      await mtRequest({ type: 'load', model });
+      if (mt.model === model && mt.engine === MT_ENGINE_OPUS && mt.enabled) {
+        mt.loadedModel = model;
+        el.mtStatus.textContent = t().mtReady;
+        el.mtStatus.className = 'model-status success';
+      }
     })();
+    mt.loadPromise = loadPromise;
+    mt.loadingModel = model;
     try {
-      await mt.loadPromise;
+      await loadPromise;
     } finally {
-      mt.loadPromise = null;
+      if (mt.loadPromise === loadPromise) {
+        mt.loadPromise = null;
+        mt.loadingModel = null;
+      }
     }
   }
 
@@ -1603,8 +1625,12 @@ import { opfsStore, opfsAvailable } from './opfs.js';
         if (error && error.name === 'NotAllowedError') throw new Error(t().mtChromeNeedsGesture);
         throw error;
       }
-      // 建立途中被換掉（換字形／換引擎）：這顆作廢，改等新的
-      if (chromeMt.loading !== loading) { translator.destroy?.(); return ensureChromeMt(); }
+      // 建立途中被換掉（換字形／換引擎）：這顆作廢，仍啟用內建引擎才改等新的
+      if (chromeMt.loading !== loading) {
+        translator.destroy?.();
+        if (mt.enabled && mt.engine === MT_ENGINE_CHROME) return ensureChromeMt();
+        return null;
+      }
       chromeMt.translator = translator;
       chromeMt.key = key;
       return translator;
@@ -1613,8 +1639,10 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     chromeMt.loadingKey = key;
     try {
       const translator = await loading;
-      el.mtStatus.textContent = t().mtChromeReady;
-      el.mtStatus.className = 'model-status success';
+      if (translator && mt.enabled && mt.engine === MT_ENGINE_CHROME && chromeMt.translator === translator) {
+        el.mtStatus.textContent = t().mtChromeReady;
+        el.mtStatus.className = 'model-status success';
+      }
       return translator;
     } finally {
       if (chromeMt.loading === loading) { chromeMt.loading = null; chromeMt.loadingKey = ''; }
@@ -1632,7 +1660,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
 
   async function chromeTranslate(text) {
     const translator = await ensureChromeMt();
-    return translator.translate(text);
+    return translator ? translator.translate(text) : '';
   }
 
   function syncMtEngineRows() {
@@ -1666,9 +1694,13 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     segment.zh = zh;
     persistTranscript();
     renderSubtitles();
-    // 逐字稿要顯示譯文時，只有「譯文後到」的段落需要重畫；整份重建在段落數少時才划算
-    if (mt.inTranscript && state.segments.length <= 800) {
-      renderTranscript(true);
+    // 逐字稿要顯示譯文時，只原地更新該段落的 TextNode，不重建整份 DOM
+    if (mt.inTranscript) {
+      const node = segmentNodes.get(segment);
+      if (node) {
+        const prefix = node.data.startsWith('\n') ? '\n' : '';
+        node.data = prefix + segmentLine(segment);
+      }
     }
   }
 
@@ -1688,7 +1720,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
         // 記下這句用的引擎與字形：翻到一半被切換的話，結果要丟掉，不能寫回舊譯文
         const engine = mt.engine, script = mt.script;
         await ensureMtLoaded();
-        if (!mt.enabled) return;
+        if (!mt.enabled || engine !== mt.engine || script !== mt.script) return;
         let zh;
         if (engine === MT_ENGINE_CHROME) {
           // 內建引擎直接回目標字形（zh-Hant／zh-Hans），不必再過 OpenCC
@@ -2632,6 +2664,10 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   el.mtScript.onchange = () => {
     mt.script = el.mtScript.value;
     // 換譯文體裁要重翻：快取裡的譯文是另一種字形的，直接清掉最省事
+    mt.queue = [];
+    mt.warningShown = false;
+    mt.translated = 0;
+    resetChromeMt();
     mt.cache.clear();
     for (const segment of state.segments) delete segment.zh;
     persistTranscript();
@@ -2650,6 +2686,9 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     }
     mt.engine = next;
     mt.loadedModel = null;
+    mt.queue = [];
+    mt.warningShown = false;
+    mt.translated = 0;
     resetChromeMt();
     mt.cache.clear();
     syncMtEngineRows();
@@ -2659,12 +2698,15 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     renderTranscript(true);
     save();
     if (mt.enabled) void setMtEnabled(true);
+    else renderSubtitles();
   };
   el.mtModel.onchange = () => {
     const model = el.mtModel.value.trim() || MT_DEFAULT_MODEL;
     if (model === mt.model) return;
     mt.model = model;
     mt.loadedModel = null;
+    mt.warningShown = false;
+    mt.translated = 0;
     mt.cache.clear();
     if (mt.enabled) void ensureMtLoaded().catch(error => {
       el.mtStatus.textContent = t().mtFailed + (error.message || error);
@@ -2729,6 +2771,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     state.start = null;
     state.manualStop = false;
     state.webRecognitionActive = false;
+    mt.queue = [];
+    mt.translated = 0;
     whisperEngine.reset();
     underdogEngine.reset();
     moss.segments = [];

@@ -25,6 +25,11 @@ async function load(model) {
     post({ type: 'ready', model });
     return;
   }
+  if (state.pipe) {
+    try { await state.pipe.dispose?.(); } catch { /* 舊管線釋放失敗不影響載入新模型 */ }
+    state.pipe = null;
+    state.model = null;
+  }
   post({ type: 'progress', phase: 'load', model });
   const pipe = await pipeline('translation', model, {
     device: 'wasm',
