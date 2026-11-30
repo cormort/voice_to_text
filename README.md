@@ -237,6 +237,23 @@ Whistle 的解碼細節有一堆「寫錯會安靜壞掉」的地方，測試用
 - 🔒 **本機引擎**（Vosk／sherpa／Whisper／Whistle）：音訊完全不出裝置
 - ☁️ **雲端引擎**（Web Speech／MOSS）：音訊會送至第三方伺服器處理，請勿用於敏感性內容
 
+## 字典矯正流程（IVOD × 公報）
+
+用立法院 IVOD 影音跑 SenseVoice，對照公報逐字紀錄，找出辨識錯字，人工審過後收進 `dict/replacements.txt`。
+
+```bash
+# 1. 收集：查片段與公報 → 下載音訊 → SenseVoice 轉寫 → 對齊出同音差異（結果在 data/ivod/，不進 git）
+python3 scripts/ivod_pairs.py --meeting 委員會-11-4-23-15 --model-dir <SenseVoice 與 silero_vad 模型目錄> --mcbopomofo <McBopomofo Source/Data>
+# 2. 彙整：擴成詞、檢查是否已修好／是不是正常詞／有沒有出現在正確文字 → data/ivod/review.tsv
+node scripts/ivod_candidates.js
+# 3. 人工審 review.tsv 的 candidate（2 字觸發字可能跨詞誤觸，例：長官光臨 → 官光）：
+#    收的寫進 dict/replacements.txt，不收的寫進 eval/rejected-pairs.txt（附理由，下次就不會再冒出來）
+# 4. 驗證後再升 sw.js 版本
+node scripts/eval_dict.js --check
+```
+
+會議代碼與公報從 [g0v 立法院 API](https://ly.govapi.tw/v2) 取得；公報是公文（著作權法第 9 條不受保護），音訊與逐字稿只在本機使用。
+
 ## 第三方資料
 
 - `dict/homophones.tsv`（同音字自動修正的字典）由 `scripts/build_homophones.py` 從
