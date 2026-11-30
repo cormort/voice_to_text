@@ -69,13 +69,20 @@
       --sub-bg: #12141c; --sub-text: #fff; --sub-muted: #b9bdd3;
     }
     @media (prefers-color-scheme: dark) {
-      :root {
+      :root:not([data-theme="light"]) {
         --bg: #11131a; --surface: #1a1d26; --surface-2: #222632; --text: #e6e8ef; --muted: #9da3b5;
         --border: #2d3240; --accent: #7c86ff; --accent-hover: #929bff; --accent-weak: #262a48;
         --on-accent: #0d0f1a; --success: #4cc79a; --success-weak: #173329; --danger: #ff6b7a;
         --danger-weak: #3a1d23; --warn-weak: #3a3114; --warn-text: #f5d67a;
         --shadow: 0 1px 2px #0006, 0 8px 24px #0005; --sub-bg: #07080c;
       }
+    }
+    :root[data-theme="dark"] {
+      --bg: #11131a; --surface: #1a1d26; --surface-2: #222632; --text: #e6e8ef; --muted: #9da3b5;
+      --border: #2d3240; --accent: #7c86ff; --accent-hover: #929bff; --accent-weak: #262a48;
+      --on-accent: #0d0f1a; --success: #4cc79a; --success-weak: #173329; --danger: #ff6b7a;
+      --danger-weak: #3a1d23; --warn-weak: #3a3114; --warn-text: #f5d67a;
+      --shadow: 0 1px 2px #0006, 0 8px 24px #0005; --sub-bg: #07080c;
     }
     * { box-sizing: border-box }
     [hidden] { display: none !important }
@@ -98,11 +105,14 @@
     .brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 }
     .brand img { width: 30px; height: 30px; border-radius: 8px; flex: none }
     h1 { margin: 0; font-size: 17px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-    #uiLangToggle {
+    .appbar-actions { display: flex; align-items: center; gap: 8px; flex: none }
+    .appbar-btn, #uiLangToggle {
       flex: none; padding: 7px 14px; border: 1px solid var(--border); border-radius: 999px;
       background: var(--surface); cursor: pointer; font-size: 13px; font-weight: 650;
     }
-    #uiLangToggle:hover { border-color: var(--accent) }
+    .appbar-btn:hover, #uiLangToggle:hover { border-color: var(--accent) }
+    .appbar-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-weak); color: var(--accent) }
+    @media (max-width: 1099px) { #focusToggleBtn { display: none } }
 
     /* ── 兩欄 ── */
     .layout {
@@ -115,6 +125,8 @@
     @media (min-width: 1100px) {
       .layout { grid-template-columns: minmax(0, 1fr) 420px; align-items: start }
       .stage { position: sticky; top: 68px; height: calc(100vh - 84px) }
+      body.focus-mode .layout { grid-template-columns: minmax(0, 1fr); max-width: 1040px }
+      body.focus-mode .sidebar { display: none }
     }
 
     /* ── 狀態 ── */
@@ -147,10 +159,18 @@
       box-shadow: var(--shadow); transition: border-color .2s;
     }
     body:has(#controlBtn.listening) .transcript-card { border-color: color-mix(in srgb, var(--danger) 55%, var(--border)) }
+    .transcript-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column }
     .transcript-container {
       flex: 1; height: 52vh; min-height: 260px; overflow: auto; padding: 18px 20px;
       scroll-behavior: smooth; overscroll-behavior: contain;
     }
+    .jump-bottom {
+      position: absolute; right: 16px; bottom: 14px; z-index: 5;
+      padding: 6px 14px; border-radius: 999px; border: 1px solid var(--accent);
+      background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 700;
+      cursor: pointer; box-shadow: var(--shadow);
+    }
+    .jump-bottom:hover { background: var(--accent-hover) }
     @media (min-width: 1100px) { .transcript-container { height: auto; min-height: 0 } }
     #transcript {
       margin: 0; white-space: pre-wrap; overflow-wrap: anywhere;
@@ -211,20 +231,21 @@
     button.action.done, button.action.done:hover:not(:disabled) {
       background: var(--success-weak); border-color: var(--success); color: var(--success);
     }
-    #clearSherpaCacheBtn, #clearWhistleCacheBtn, #clearUnderdogCacheBtn { color: var(--danger) }
+    #clearSherpaCacheBtn, #clearWhistleCacheBtn, #clearUnderdogCacheBtn, #whisperFileCancelBtn { color: var(--danger) }
     #clearSherpaCacheBtn:hover:not(:disabled), #clearWhistleCacheBtn:hover:not(:disabled),
-    #clearUnderdogCacheBtn:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-weak) }
+    #clearUnderdogCacheBtn:hover:not(:disabled), #whisperFileCancelBtn:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-weak) }
+    #whisperFileBtn.over { border-color: var(--accent); background: var(--accent-weak); border-style: dashed }
 
     /* ── 設定欄 ── */
     .panel {
-      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px;
     }
-    .panel-label { display: block; font-size: 13px; font-weight: 750; color: var(--muted); margin: 0 0 10px }
+    .panel-label { display: block; font-size: 13px; font-weight: 750; color: var(--muted); margin: 0 0 8px }
     label { font-weight: 650; font-size: 14px }
-    .engine-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-bottom: 14px }
+    .engine-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; margin-bottom: 10px }
     .engine-card {
-      display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left; cursor: pointer;
-      background: var(--surface); border: 1.5px solid var(--border); border-radius: 11px; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 3px; min-width: 0; text-align: left; cursor: pointer;
+      background: var(--surface); border: 1.5px solid var(--border); border-radius: 11px; padding: 8px 10px;
       transition: border-color .15s, background .15s;
     }
     .engine-card:hover:not(:disabled) { border-color: var(--accent) }
@@ -234,7 +255,10 @@
     .ecard-tag { font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; white-space: nowrap }
     .ecard-tag.local { background: var(--success-weak); color: var(--success) }
     .ecard-tag.cloud { background: var(--warn-weak); color: var(--warn-text) }
-    .ecard-desc { font-size: 12px; color: var(--muted); line-height: 1.4 }
+    .ecard-desc {
+      font-size: 12px; color: var(--muted); line-height: 1.35;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
     .field { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center }
     .field label { min-width: 84px }
     select, input[type=url], input[type=text] {
@@ -331,6 +355,7 @@
       }
       .meter { grid-column: 1 / -1 }
       .controls button.action:not(#controlBtn) { padding: 8px 6px; font-size: 13.5px; min-width: 0 }
+      #toast { bottom: calc(78px + env(safe-area-inset-bottom)) }
       .engine-cards { grid-template-columns: 1fr 1fr }
       .ecard-desc { display: none }
       .engine-card.active .ecard-desc { display: block }
@@ -385,7 +410,11 @@
 <body>
   <header class="appbar">
     <div class="brand"><img src="icon-192.png" alt=""><h1 id="mainTitle">多國語言即時逐字稿工具</h1></div>
-    <button id="uiLangToggle" type="button">Switch to English</button>
+    <div class="appbar-actions">
+      <button class="appbar-btn" id="focusToggleBtn" type="button" aria-pressed="false">專注模式</button>
+      <button class="appbar-btn" id="themeToggleBtn" type="button">☾ 深色</button>
+      <button id="uiLangToggle" type="button">Switch to English</button>
+    </div>
   </header>
 
   <div class="layout">
@@ -405,9 +434,12 @@
       </div>
 
       <div class="transcript-card">
-        <section class="transcript-container" id="transcriptContainer" aria-label="逐字稿">
-          <pre id="transcript"><span class="placeholder" id="placeholderText"></span><span id="finalText"></span><span id="interimText" class="interim"></span></pre>
-        </section>
+        <div class="transcript-body">
+          <section class="transcript-container" id="transcriptContainer" aria-label="逐字稿">
+            <pre id="transcript"><span class="placeholder" id="placeholderText"></span><span id="finalText"></span><span id="interimText" class="interim"></span></pre>
+          </section>
+          <button class="jump-bottom" id="jumpBottomBtn" type="button" hidden>↓ 回到最新</button>
+        </div>
         <!-- 雙語字幕條：譯文大字、原文小字，只留最近兩句；浮動字幕窗（Document PiP）複製的也是它 -->
         <div class="subtitle-bar" id="subtitleBar" hidden>
           <div class="subtitle-zh" id="subtitleZh"></div>
@@ -500,12 +532,17 @@
 
       <section class="panel engine-config" id="whisperConfig">
         <div class="row"><label for="whisperModelSelect" id="whisperModelLabel">模型：</label><select id="whisperModelSelect">
-          <option value="tiny">Whisper tiny（約 40 MB，速度優先）</option><option value="base">Whisper base（約 74 MB）</option><option value="small" selected>Whisper small（約 240 MB，準確度優先）</option>
+          <option value="tiny">Whisper tiny（約 40 MB，速度優先）</option><option value="base">Whisper base（約 74 MB）</option><option value="small" selected>Whisper small（約 240 MB，準確度優先）</option><option value="turbo" id="optWhisperTurbo">Whisper large-v3-turbo（約 550 MB，建議 WebGPU）</option>
         </select></div>
         <div class="row"><label for="vadSensitivity" id="vadLabel">收音靈敏度：</label><select id="vadSensitivity">
           <option value="0.012" id="optVadHigh">高</option><option value="0.018" selected id="optVadMid">中</option><option value="0.028" id="optVadLow">低</option>
         </select></div>
         <div class="row"><button class="action" id="loadWhisperBtn" type="button">載入模型</button></div>
+        <div class="row">
+          <input id="whisperFile" type="file" accept="audio/*,video/*" hidden>
+          <button class="action" id="whisperFileBtn" type="button">本機轉寫音訊檔</button>
+          <button class="action" id="whisperFileCancelBtn" type="button" hidden>取消檔案轉寫</button>
+        </div>
         <div class="progress" id="whisperProgress"><div id="whisperProgressBar"></div></div><div class="model-status" id="whisperStatus"></div>
         <p class="hint" id="whisperHint"></p>
       </section>

@@ -45,7 +45,9 @@ check('空字串不翻', !helpers.isLatinDominated(''));
 
 check('標記句（錄音開始）不進翻譯佇列',
   /function queueTranslation\(segment\) \{[\s\S]*?\/\^--- \.\* ---\$\/\.test\(segment\.text\)/.test(HTML.replace(/\r\n/g, '\n')));
-check('已翻過的句子不重複送', /if \(segment\.zh \|\| !isLatinDominated\(segment\.text\)\) return;/.test(HTML));
+check('已翻過的句子不重複送',
+  /if \(segment\.zh \|\| !shouldTranslate\(segment\.text\)\) return;/.test(HTML) &&
+  /function shouldTranslate\(text\)[\s\S]*?return isLatinDominated\(text\);/.test(HTML));
 // 只該有三個呼叫點：commit()、setMtEnabled()（補翻既有段落）、mtScript 切換（重翻）
 const queueCalls = (HTML.match(/queueTranslation\(/g) || []).length;
 check('翻譯只由 commit()／開啟翻譯／切換字體三處觸發（不是 partial 或 render）',

@@ -51,6 +51,17 @@ assert.ok(/function applyTranslation\(segment, zh\) \{[\s\S]*?segmentNodes\.get\
   'applyTranslation 沒有使用 segmentNodes 原地更新');
 assert.ok(/state\.pipe\.dispose\?\.\(\)/.test(worker), 'mt-worker.js 切換模型前沒有釋放舊管線');
 
+// 5d) Whisper turbo 與本機檔案轉寫、Chrome Translator 多來源語言
+assert.ok(/id="optWhisperTurbo"/.test(html) && /id="whisperFile"/.test(html) && /id="whisperFileBtn"/.test(html),
+  'index.html 缺少 Whisper turbo 或本機音訊檔轉寫 UI');
+assert.ok(/turbo: 'onnx-community\/whisper-large-v3-turbo'/.test(site), 'WHISPER_MODELS 缺少 turbo');
+assert.ok(/function chromeMtSource\(\)/.test(site) &&
+  /Translator\.availability\(\{ sourceLanguage: source, targetLanguage: target \}\)/.test(site) &&
+  /Translator\.create\(\{ sourceLanguage: source, targetLanguage: target \}\)/.test(site),
+  'Chrome Translator 沒有接上 chromeMtSource()');
+assert.ok(/function shouldTranslate\(text\) \{[\s\S]*?src === 'ja' \|\| src === 'ko'[\s\S]*?return isLatinDominated\(text\);/.test(site),
+  'shouldTranslate 沒有正確處理日韓與拉丁語言');
+
 // 6) 設定要能記住，而且舊值要驗證
 assert.ok(/mtEngine: el\.mtEngine\.value/.test(site), 'save() 沒有存 mtEngine');
 assert.ok(/p\.mtEngine === 'chrome' \|\| p\.mtEngine === 'opus'/.test(site), 'load() 沒有驗證 mtEngine');

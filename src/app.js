@@ -33,7 +33,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   const WHISPER_MODELS = {
     tiny: 'onnx-community/whisper-tiny',
     base: 'onnx-community/whisper-base',
-    small: 'onnx-community/whisper-small'
+    small: 'onnx-community/whisper-small',
+    turbo: 'onnx-community/whisper-large-v3-turbo'
   };
   // 粵語走 Whisper 的 yue，其餘中文變體走 zh
   const LANG = {
@@ -81,6 +82,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     loadBar: $('loadBar'), loadBarText: $('loadBarText'), topLoad: $('topLoadBtn'),
     statusEngine: $('statusEngineValue'), statusRuntime: $('statusRuntimeValue'),
     statusPrivacy: $('statusPrivacyValue'), statusState: $('statusStateValue'), toggle: $('uiLangToggle'),
+    focusToggle: $('focusToggleBtn'), themeToggle: $('themeToggleBtn'), jumpBottom: $('jumpBottomBtn'),
     voskConfig: $('voskConfig'), voskSource: $('voskModelSource'), voskBuiltinRow: $('voskBuiltinRow'),
     voskFileRow: $('voskFileRow'), voskUrlRow: $('voskUrlRow'), voskLang: $('voskBuiltinLang'),
     voskFile: $('voskModelFile'), voskUrl: $('voskModelUrl'), loadVosk: $('loadVoskBtn'),
@@ -91,6 +93,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     whisperConfig: $('whisperConfig'), whisperModel: $('whisperModelSelect'), vad: $('vadSensitivity'),
     loadWhisper: $('loadWhisperBtn'), whisperProgress: $('whisperProgress'), whisperBar: $('whisperProgressBar'),
     whisperStatus: $('whisperStatus'),
+    whisperFile: $('whisperFile'), whisperFileBtn: $('whisperFileBtn'), whisperFileCancelBtn: $('whisperFileCancelBtn'),
     whistleConfig: $('whistleConfig'), whistleUrl: $('whistleModelUrl'),
     loadWhistle: $('loadWhistleBtn'), clearWhistleCache: $('clearWhistleCacheBtn'),
     whistleProgress: $('whistleProgress'), whistleBar: $('whistleProgressBar'),
@@ -129,7 +132,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   // 每個引擎只宣告「自己專屬」的狀態。**佇列、目前 session、VAD、dropWarned 由
   // src/engines/batch.js 的 pipeline 初始化並管理**（Phase 2 收斂），不要在下面加回來。
   const whisper = {
-    module: null, pipe: null, model: null, device: null, loadPromise: null
+    module: null, pipe: null, model: null, device: null, loadPromise: null,
+    fileRunning: false, fileCancelled: false
   };
 
   // Underdog Bark 3.0：0.6B 的 parakeet-TDT，模型留在 Worker 裡（主執行緒只收進度與文字）
@@ -443,7 +447,13 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   let scrollQueued = false;
   el.container.addEventListener('scroll', () => {
     stickToBottom = el.container.scrollHeight - el.container.scrollTop - el.container.clientHeight < 48;
+    el.jumpBottom.hidden = stickToBottom || el.container.scrollHeight <= el.container.clientHeight + 48;
   }, { passive: true });
+  el.jumpBottom.onclick = () => {
+    stickToBottom = true;
+    el.jumpBottom.hidden = true;
+    el.container.scrollTo({ top: el.container.scrollHeight, behavior: 'smooth' });
+  };
 
   function render() {
     el.placeholder.hidden = !!(state.segments.length || state.interim);
@@ -1370,6 +1380,102 @@ import { opfsStore, opfsAvailable } from './opfs.js';
 
   const WHISPER_MAX_QUEUED = 3;
 
+  async function decodeAudioFileTo16k(file) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) throw new Error('AudioContext unavailable');
+    const ctx = new AC();
+    try {
+      const buf = await ctx.decodeAudioData(await file.arrayBuffer());
+      const len = buf.length;
+      const mono = new Float32Array(len);
+      const chCount = buf.numberOfChannels || 1;
+      for (let c = 0; c < chCount; c++) {
+        const ch = buf.getChannelData(c);
+        for (let i = 0; i < len; i++) mono[i] += ch[i] / chCount;
+      }
+      return resample(mono, buf.sampleRate, SAMPLE_RATE);
+    } finally {
+      try { await ctx.close(); } catch { /* ignore */ }
+    }
+  }
+
+  async function transcribeWhisperFile(file) {
+    if (state.running || state.stopping || whisper.fileRunning || whisperEngine.isBusy()) {
+      showToast(t().busyClear);
+      return;
+    }
+    if (!whisper.pipe || whisper.model !== WHISPER_MODELS[el.whisperModel.value]) {
+      await loadWhisper();
+    }
+    if (!whisper.pipe) return;
+
+    whisper.fileRunning = true;
+    whisper.fileCancelled = false;
+    el.whisperFileCancelBtn.hidden = false;
+    el.whisperFileBtn.disabled = true;
+    el.loadWhisper.disabled = true;
+    el.whisperModel.disabled = true;
+    el.engine.disabled = true;
+    el.lang.disabled = true;
+    el.whisperProgress.classList.add('visible');
+    el.whisperBar.classList.add('indeterminate');
+    el.whisperStatus.textContent = t().whisperFileDecoding;
+    el.whisperStatus.className = 'model-status';
+
+    let failed = false;
+    try {
+      const audio = await decodeAudioFileTo16k(file);
+      if (!whisper.fileCancelled) {
+        begin();
+        const lang = el.lang.value;
+        const CHUNK = SAMPLE_RATE * 30;
+        const totalChunks = Math.max(1, Math.ceil(audio.length / CHUNK));
+        el.whisperBar.classList.remove('indeterminate');
+        for (let idx = 0; idx < totalChunks; idx++) {
+          if (whisper.fileCancelled) break;
+          const pct = Math.round((idx / totalChunks) * 100);
+          el.whisperBar.style.width = `${pct}%`;
+          el.whisperStatus.textContent = `${t().whisperFileProgress} ${idx + 1}/${totalChunks}（${pct}%）…`;
+          const chunk = audio.subarray(idx * CHUNK, Math.min(audio.length, (idx + 1) * CHUNK));
+          if (!chunk.length) continue;
+          const output = whisper.pipe === whisperWorkerPipeline
+            ? await whisperWorkerTranscribe(chunk, lang)
+            : await whisper.pipe(chunk, {
+                language: LANG[lang],
+                task: 'transcribe',
+                chunk_length_s: 30,
+                stride_length_s: 5,
+              });
+          const text = String(output?.text || '').trim();
+          if (text) commit(text);
+        }
+      }
+    } catch (error) {
+      failed = true;
+      console.error('Whisper local file transcription failed:', error);
+      el.whisperStatus.textContent = t().whisperFileFailed + (error?.message || error);
+      el.whisperStatus.className = 'model-status error';
+      showToast(t().whisperFileFailed + (error?.message || error));
+    } finally {
+      const cancelled = whisper.fileCancelled;
+      whisper.fileRunning = false;
+      whisper.fileCancelled = false;
+      el.whisperFileCancelBtn.hidden = true;
+      el.whisperFileBtn.disabled = false;
+      el.loadWhisper.disabled = false;
+      el.whisperModel.disabled = false;
+      el.engine.disabled = false;
+      el.lang.disabled = false;
+      el.whisperBar.classList.remove('indeterminate');
+      el.whisperBar.style.width = failed ? '0' : '100%';
+      if (!failed) {
+        el.whisperStatus.textContent = cancelled ? t().whisperFileCancelled : t().whisperFileDone;
+        el.whisperStatus.className = cancelled ? 'model-status' : 'model-status success';
+      }
+      syncModelButtons();
+    }
+  }
+
   // ==================== Whistle（Cactus Compute，16.9 MB 本機模型）====================
   // 定位：首次下載量只有 sherpa 的 1/12（16.9 MB vs 199 MB）、Whisper small 的 1/14，
   // 支援英德法西義荷波七種語言，不支援中文。解碼走 Worker（WASM RTF 約 0.3）。
@@ -1604,9 +1710,23 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     return mt.script === 'zh-Hans' ? 'zh-Hans' : 'zh-Hant';
   }
 
+  function chromeMtSource() {
+    const code = String(el.lang.value || 'en').split('-')[0].toLowerCase();
+    return code === 'zh' ? 'en' : code;
+  }
+
+  function shouldTranslate(text) {
+    if (mt.engine === MT_ENGINE_CHROME) {
+      const src = chromeMtSource();
+      if (src === 'ja' || src === 'ko') return true;
+    }
+    return isLatinDominated(text);
+  }
+
   async function ensureChromeMt() {
     if (!chromeMtSupported()) throw new Error(t().mtChromeUnsupported);
-    const key = `en>${chromeMtTarget()}`;
+    const source = chromeMtSource(), target = chromeMtTarget();
+    const key = `${source}>${target}`;
     if (chromeMt.translator && chromeMt.key === key) return chromeMt.translator;
     // 建立中途換了字形：不能共用舊 key 的 promise，否則會把繁體翻譯器存成簡體的 key
     if (chromeMt.loading && chromeMt.loadingKey === key) return chromeMt.loading;
@@ -1614,12 +1734,12 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     const loading = (async () => {
       el.mtStatus.textContent = t().mtChromeLoading;
       el.mtStatus.className = 'model-status';
-      const availability = await Translator.availability({ sourceLanguage: 'en', targetLanguage: chromeMtTarget() });
+      const availability = await Translator.availability({ sourceLanguage: source, targetLanguage: target });
       if (availability === 'unavailable') throw new Error(t().mtChromeUnsupported);
       // 第一次可用性為 downloadable 時，create() 需要使用者手勢（翻譯開關的 click 即為手勢）
       let translator;
       try {
-        translator = await Translator.create({ sourceLanguage: 'en', targetLanguage: key.slice(3) });
+        translator = await Translator.create({ sourceLanguage: source, targetLanguage: target });
       } catch (error) {
         // 重新整理後沒有點擊就開始辨識：create() 沒有手勢會被擋
         if (error && error.name === 'NotAllowedError') throw new Error(t().mtChromeNeedsGesture);
@@ -1684,7 +1804,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
 
   function queueTranslation(segment) {
     if (!mt.enabled || !segment || !segment.text) return;
-    if (segment.zh || !isLatinDominated(segment.text)) return;
+    if (segment.zh || !shouldTranslate(segment.text)) return;
     if (/^--- .* ---$/.test(segment.text)) return;      // 「錄音開始」這種標記不是語音
     mt.queue.push(segment);
     void processMtQueue();
@@ -1717,10 +1837,10 @@ import { opfsStore, opfsAvailable } from './opfs.js';
           applyTranslation(segment, mt.cache.get(key));
           return;
         }
-        // 記下這句用的引擎與字形：翻到一半被切換的話，結果要丟掉，不能寫回舊譯文
-        const engine = mt.engine, script = mt.script;
+        // 記下這句用的引擎、字形與來源語言：翻到一半被切換的話，結果要丟掉，不能寫回舊譯文
+        const engine = mt.engine, script = mt.script, source = chromeMtSource();
         await ensureMtLoaded();
-        if (!mt.enabled || engine !== mt.engine || script !== mt.script) return;
+        if (!mt.enabled || engine !== mt.engine || script !== mt.script || (engine === MT_ENGINE_CHROME && source !== chromeMtSource())) return;
         let zh;
         if (engine === MT_ENGINE_CHROME) {
           // 內建引擎直接回目標字形（zh-Hant／zh-Hans），不必再過 OpenCC
@@ -1729,7 +1849,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
           const out = await mtRequest({ type: 'translate', id: ++mt.seq, text: segment.text });
           zh = await toTraditional(String(out.text || '').trim());
         }
-        if (!zh || engine !== mt.engine || script !== mt.script) return;
+        if (!zh || engine !== mt.engine || script !== mt.script || (engine === MT_ENGINE_CHROME && source !== chromeMtSource())) return;
         mt.cache.set(key, zh);
         if (mt.cache.size > MT_CACHE_LIMIT) mt.cache.delete(mt.cache.keys().next().value);
         mt.translated += 1;
@@ -2190,6 +2310,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
 
   async function toggle() {
     if (state.stopping) return;
+    if (whisper.fileRunning) return showToast(t().busyClear);
     const engine = ENGINES[state.engine] || ENGINES.webspeech;
     await (state.running ? engine.stop() : engine.start());
   }
@@ -2470,12 +2591,43 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     }
   }
 
+  let themeMode = 'auto';
+  let focusMode = false;
+
+  function isDarkTheme() {
+    if (themeMode === 'dark') return true;
+    if (themeMode === 'light') return false;
+    return !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+  }
+
+  function syncThemeLabel() {
+    const d = t();
+    el.themeToggle.textContent = isDarkTheme() ? d.themeLight : d.themeDark;
+  }
+
+  function applyTheme(mode) {
+    themeMode = mode === 'dark' || mode === 'light' ? mode : 'auto';
+    if (themeMode === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.dataset.theme = themeMode;
+    syncThemeLabel();
+  }
+
+  function applyFocusMode(on) {
+    focusMode = !!on;
+    document.body.classList.toggle('focus-mode', focusMode);
+    el.focusToggle.setAttribute('aria-pressed', String(focusMode));
+    el.focusToggle.textContent = focusMode ? t().focusExit : t().focusEnter;
+  }
+
   function setUi(lang) {
     state.ui = lang;
     const d = T[lang];
     document.documentElement.lang = lang === 'zh' ? 'zh-TW' : 'en';
     el.title.textContent = d.title;
     el.toggle.textContent = d.toggleBtn;
+    el.jumpBottom.textContent = d.jumpBottom;
+    applyFocusMode(focusMode);
+    syncThemeLabel();
     el.placeholder.textContent = d.placeholder;
     el.copy.textContent = d.copy;
     el.export.textContent = d.export;
@@ -2497,7 +2649,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       'optMtHant', 'optMtHans', 'optSubS', 'optSubM', 'optSubL', 'metricsToggleLabel',
       'mossSpaceLabel', 'optMossOfficial', 'optMossLitert', 'mossFileLabel',
       'voskSourceLabel', 'voskModelLabel', 'voskFileLabel', 'optVoskBuiltin', 'optVoskFile',
-      'optVoskUrl', 'sherpaBaseLabel', 'whisperModelLabel', 'vadLabel', 'optVadHigh',
+      'optVoskUrl', 'sherpaBaseLabel', 'whisperModelLabel', 'optWhisperTurbo', 'whisperFileBtn', 'whisperFileCancelBtn', 'vadLabel', 'optVadHigh',
       'optVadMid', 'optVadLow', 'statusEngineLabel', 'statusRuntimeLabel',
       'statusPrivacyLabel', 'statusStateLabel', 'privacySummary',
       'whistleUrlLabel', 'enginesTitle', 'riskTitle', 'privacyConclusion'
@@ -2547,7 +2699,9 @@ import { opfsStore, opfsAvailable } from './opfs.js';
         metrics: !el.metricsHud.hidden,
         voskSource: el.voskSource.value,
         vad: el.vad.value,
-        mossSpace: el.mossSpace.value
+        mossSpace: el.mossSpace.value,
+        theme: themeMode,
+        focus: focusMode
       }));
     } catch {}
   }
@@ -2574,6 +2728,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       if (p.mtEngine === 'chrome' || p.mtEngine === 'opus') el.mtEngine.value = p.mtEngine;
       if (p.mtModel) el.mtModel.value = p.mtModel;
       if (p.mtScript && hasOption(el.mtScript, p.mtScript)) el.mtScript.value = p.mtScript;
+      if (p.theme === 'dark' || p.theme === 'light') applyTheme(p.theme);
+      if (typeof p.focus === 'boolean') applyFocusMode(p.focus);
       if (p.subScale && ['s', 'm', 'l'].includes(p.subScale)) el.subScale.value = p.subScale;
       if (p.metrics) {
         el.metricsToggle.checked = true;
@@ -2606,6 +2762,9 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   });
   el.lang.onchange = () => {
     prefetchOpencc();       // 切到中文（或切離）時順手預抓
+    if (mt.engine === MT_ENGINE_CHROME && chromeMt.key && chromeMt.key !== `${chromeMtSource()}>${chromeMtTarget()}`) {
+      resetChromeMt();
+    }
     save();
   };
   el.vad.onchange = save;
@@ -2640,6 +2799,30 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   el.loadSherpa.onclick = loadSherpa;
   el.clearSherpaCache.onclick = clearSherpaCache;
   el.loadWhisper.onclick = loadWhisper;
+  el.whisperFileBtn.onclick = () => { if (!whisper.fileRunning) el.whisperFile.click(); };
+  el.whisperFile.onchange = () => {
+    const f = el.whisperFile.files && el.whisperFile.files[0];
+    el.whisperFile.value = '';
+    if (f) void transcribeWhisperFile(f);
+  };
+  el.whisperFileCancelBtn.onclick = () => { whisper.fileCancelled = true; };
+  el.whisperFileBtn.addEventListener('dragover', e => {
+    e.preventDefault();
+    if (!whisper.fileRunning) el.whisperFileBtn.classList.add('over');
+  });
+  el.whisperFileBtn.addEventListener('dragleave', () => el.whisperFileBtn.classList.remove('over'));
+  el.whisperFileBtn.addEventListener('drop', e => {
+    e.preventDefault();
+    el.whisperFileBtn.classList.remove('over');
+    if (whisper.fileRunning) return;
+    const file = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!file) return;
+    if (/^(audio|video)\//.test(file.type) || /\.(mp3|wav|m4a|aac|ogg|flac|opus|mp4|mov|mkv|webm|amr|wma)$/i.test(file.name)) {
+      void transcribeWhisperFile(file);
+    } else {
+      showToast(t().mossPickFile);
+    }
+  });
   el.loadWhistle.onclick = () => whistleEngine.load();
   el.clearWhistleCache.onclick = () => whistleEngine.clearCache();
   el.loadUnderdog.onclick = () => underdogEngine.load();
@@ -2757,9 +2940,11 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     }
   });
   el.toggle.onclick = () => setUi(state.ui === 'zh' ? 'en' : 'zh');
+  el.focusToggle.onclick = () => { applyFocusMode(!focusMode); save(); };
+  el.themeToggle.onclick = () => { applyTheme(isDarkTheme() ? 'light' : 'dark'); save(); };
 
   el.clear.onclick = () => {
-    if (state.running || state.stopping || whisperEngine.isBusy() || moss.running) return showToast(t().busyClear);
+    if (state.running || state.stopping || whisper.fileRunning || whisperEngine.isBusy() || moss.running) return showToast(t().busyClear);
     // 逐字稿現在會被保存，清空等於真的刪掉整場會議 —— 有內容時先確認
     if (effectiveSegmentCount() && !confirm(t().confirmClear)) return;
 
@@ -2780,6 +2965,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     persistTranscript(true);
 
     el.placeholder.textContent = t().placeholder;
+    el.jumpBottom.hidden = true;
     setLevel(0);
     render();
     requestAnimationFrame(() => { el.container.scrollTop = 0; });
@@ -2829,7 +3015,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
 
   window.addEventListener('beforeunload', event => {
     // MOSS 是批次上傳／轉寫，跑掉就得整份重來，所以也要擋
-    if (state.running || moss.running) {
+    if (state.running || whisper.fileRunning || moss.running) {
       event.preventDefault();
       event.returnValue = '';
     }
