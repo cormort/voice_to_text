@@ -242,6 +242,9 @@ Whistle 的解碼細節有一堆「寫錯會安靜壞掉」的地方，測試用
   [openvanilla/McBopomofo](https://github.com/openvanilla/McBopomofo) 的 `Source/Data` 產生。
   McBopomofo 以 MIT License 釋出，Copyright (c) 2011-2026 Mengjuei Hsieh et al.，
   授權全文見 [`dict/McBopomofo-LICENSE.txt`](dict/McBopomofo-LICENSE.txt)。
+- 另外併入 `dict/extra-words.txt`（手動自訂詞）與 `dict/extra-ly.txt`（立委姓名、部會首長、機關簡稱，
+  由 `scripts/build_ly_terms.py` 從本人的 ly-dashboard 專案資料產生；原始來源為中選會選舉資料、
+  立法院委員會名單、行政院部會首長頁與政府資料開放平臺機關代碼）。
 
 ## 歷史變更
 

@@ -13,6 +13,10 @@ const fixes = [
   // 社福是 dict/extra-words.txt 補的（McBopomofo 只收「社會福利」）
   ['最後遊舍福丹尾提供', '最後遊社福單位提供'],
   ['最後由舍福單位提供', '最後由社福單位提供'],
+  // 立委、首長、機關簡稱是 dict/extra-ly.txt 補的（scripts/build_ly_terms.py）
+  ['委員王定與質詢', '委員王定宇質詢'],
+  ['院長卓榮太今天', '院長卓榮泰今天'],
+  ['金管匯主委', '金管會主委'],
 ];
 for (const [wrong, right] of fixes) assert.strictEqual(correctHomophones(idx, wrong), right);
 
@@ -22,7 +26,7 @@ const clean = [
   'MOSS 會議轉寫', '可一鍵匯出標準字幕', '逐段重試', '沒有建置步驟', '同一套 VAD 切段',
   '一名男子在臺北車站因為錢包遺失', '立法院今天召開財政委員會，針對明年度中央政府總預算案進行審查',
   '北部及東北部地區將有局部短暫陣雨', '車站表示，未來會研議更完善的旅客協助機制',
-  'Hello world 123', '',
+  '黃捷委員', '立足於天下', 'Hello world 123', '',
 ];
 for (const s of clean) assert.strictEqual(correctHomophones(idx, s), s, `不該改：${s}`);
 

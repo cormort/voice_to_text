@@ -4,14 +4,15 @@
   - BPMFBase.txt     單字讀音（只取 big5 常用字）
   - BPMFMappings.txt 詞的讀音（只取 2–4 字）
   - phrase.occ       詞頻
-另外併入 dict/extra-words.txt（本專案自訂詞，一行一詞），讀音由逐字讀音推算、詞頻給 EXTRA_FREQ。
+另外併入 dict/extra-*.txt（extra-words.txt 手動自訂詞、extra-ly.txt 由 build_ly_terms.py 產生的立委與機關名），
+一行一詞，讀音由逐字讀音推算、詞頻給 EXTRA_FREQ；有字典沒收的字（多半是人名罕用字）就略過並列出。
 
 跑法：
   python3 scripts/build_homophones.py <McBopomofo/Source/Data 目錄> <McBopomofo commit>
 
 輸出每行：字或詞<TAB>讀音（音節以空白分、多個讀音以 ; 分）<TAB>次數
 """
-import collections, itertools, sys
+import collections, glob, itertools, sys
 
 # 自訂詞的詞頻。要高到「換成這個詞」贏過「保留兩個單字」：實測「社福」給 200 時
 # 換字分數 -18.63 輸給「舍」＋「福」的 -18.33，約 700 以上才會改，取 1000。
@@ -35,18 +36,21 @@ for line in open(f'{src}/BPMFMappings.txt', encoding='utf-8'):
     if 2 <= len(w) <= 4 and len(p) - 1 == len(w) and syl not in readings[w]:
         readings[w].append(syl)
 
-for line in open('dict/extra-words.txt', encoding='utf-8'):
+skipped = []
+for line in (l for f in sorted(glob.glob('dict/extra-*.txt')) for l in open(f, encoding='utf-8')):
     w = line.strip()
     if not w or w.startswith('#'):
         continue
-    assert 2 <= len(w) <= 4 and all(c in readings for c in w), f'extra-words.txt：{w} 不是 2–4 個已知字'
+    if not (2 <= len(w) <= 4 and all(c in readings for c in w)):
+        skipped.append(w)
+        continue
     for combo in itertools.islice(itertools.product(*(readings[c] for c in w)), 8):
         if ' '.join(combo) not in readings[w]:
             readings[w].append(' '.join(combo))
     freq[w] = max(freq[w], EXTRA_FREQ)
 
 with open('dict/homophones.tsv', 'w', encoding='utf-8') as out:
-    out.write(f'# openvanilla/McBopomofo Source/Data（{commit[:12]}，MIT，見 McBopomofo-LICENSE.txt）＋ extra-words.txt；由 scripts/build_homophones.py 產生\n')
+    out.write(f'# openvanilla/McBopomofo Source/Data（{commit[:12]}，MIT，見 McBopomofo-LICENSE.txt）＋ extra-*.txt；由 scripts/build_homophones.py 產生\n')
     for w in sorted(readings):
         out.write(f'{w}\t{";".join(readings[w])}\t{freq.get(w, 0)}\n')
-print(len(readings), 'entries')
+print(len(readings), 'entries; skipped:', ' '.join(skipped) or 'none')
