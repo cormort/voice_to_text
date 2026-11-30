@@ -1,5 +1,6 @@
 'use strict';
 
+// v43：程式檔（JS／worker／CSS）改 network-first，修部署後第一次開啟「新 HTML 配舊 JS」。
 // v42：新增 SenseVoice 引擎（src/engines/sensevoice.js、sensevoice-worker.js，外殼要列入；模型 240 MB 放 HF）。
 // v41：同音字字典 dict/homophones.tsv 併入立委與機關名。字典第一次載入後會被存進這個外殼快取
 //      （同源資源 cache-first），所以字典每次重建都要升版，否則已勾選的使用者永遠拿到舊字典。
@@ -30,7 +31,7 @@
 // 而瀏覽器只會比對 sw.js 本身的位元來決定要不要更新 SW —— 只改 worker 不改 sw.js 的話，
 // install 不會重跑、cache.addAll 不會重抓，既有使用者會永遠拿到舊 worker。
 // 升版名同時讓 activate 的清快取邏輯把舊 shell 砍掉。
-const CACHE = 'stt-shell-v42';
+const CACHE = 'stt-shell-v43';
 // 只清「自己的」外殼快取版本。transformers-cache（Whisper 模型）與
 // sherpa-onnx-model-v1（sherpa 的 .data）是模型快取，砍掉會讓使用者重新下載數百 MB，
 // 所以用前綴比對而不是「除了 CACHE 以外全刪」。
@@ -118,6 +119,18 @@ function isCacheable(request, response) {
   return true;
 }
 
+// 先走網路（並更新快取），失敗才用快取。cacheKey 讓頁面導覽統一存成 ./index.html。
+// cache: 'no-cache' 讓瀏覽器的 HTTP 快取一定先跟伺服器確認（沒變就是 304，很便宜）：
+// GitHub Pages 是 max-age=600，重新整理時瀏覽器只重驗頁面本身、子資源照用 HTTP 快取，
+// 不加的話部署後 10 分鐘內仍會拿到「新 HTML ＋ 舊 JS」（本機模擬部署實測重現過）。
+// 用 new Request(request, …) 而不是網址：保留導覽請求的 redirect 模式（Pages 的補斜線轉址）。
+function networkFirst(event, request, cacheKey) {
+  return fetch(new Request(request, { cache: 'no-cache' })).then((response) => {
+    if (isCacheable(request, response)) event.waitUntil(putInCache(cacheKey, response));
+    return withIsolation(response);
+  }).catch(() => caches.match(cacheKey).then((hit) => hit ? withIsolation(hit) : Response.error()));
+}
+
 function putInCache(request, response) {
   const copy = response.clone();
   // 一定要把 promise 交回給 event.waitUntil 並自己吞掉失敗（配額不足等），
@@ -160,12 +173,16 @@ self.addEventListener('fetch', (event) => {
   if (request.headers.has('range')) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request).then((response) => {
-        if (isCacheable(request, response)) event.waitUntil(putInCache('./index.html', response));
-        return withIsolation(response);
-      }).catch(() => caches.match('./index.html').then(withIsolation))
-    );
+    event.respondWith(networkFirst(event, request, './index.html'));
+    return;
+  }
+
+  // 程式檔（JS 模組、worker、CSS）也走 network-first：頁面是 network-first，程式檔若 cache-first，
+  // 部署後第一次開啟會拿到「新 index.html ＋ 舊 app.js」（新 SW 還在背景 install，舊 SW 從舊外殼
+  // 快取回舊程式）—— 實測 v42 上線時 SenseVoice 卡片出現了、但按載入沒反應，要再重新整理一次。
+  // 線上時兩者都拿最新版，一定成對；離線才退回快取。模型、wasm、字典這類大檔仍是 cache-first。
+  if (['script', 'worker', 'sharedworker', 'style'].includes(request.destination)) {
+    event.respondWith(networkFirst(event, request, request));
     return;
   }
 
