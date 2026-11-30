@@ -9,6 +9,7 @@
 
 跑法：
   python3 scripts/build_homophones.py <McBopomofo/Source/Data 目錄> <McBopomofo commit>
+重建後要把 sw.js 的 CACHE 升版：字典被 SW 以 cache-first 存在外殼快取，不升版使用者拿不到新字典。
 
 輸出每行：字或詞<TAB>讀音（音節以空白分、多個讀音以 ; 分）<TAB>次數
 """
