@@ -18,6 +18,7 @@ import { createWhistleEngine } from './engines/whistle.js';
 import { createUnderdogEngine } from './engines/underdog.js';
 import { downloadInChunks, formatProgress } from './download.js';
 import { collectStorageReport, renderStorageReport } from './storage-debug.js';
+import { buildIndex, correctHomophones } from './homophone.js';
 import { getSharedWarningSink } from './engine-warnings.js';
 import { opfsStore, opfsAvailable } from './opfs.js';
   const CDN = {
@@ -91,7 +92,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     clearSherpaCache: $('clearSherpaCacheBtn'),
     sherpaProgress: $('sherpaProgress'), sherpaBar: $('sherpaProgressBar'), sherpaStatus: $('sherpaStatus'),
     whisperConfig: $('whisperConfig'), whisperModel: $('whisperModelSelect'), vad: $('vadSensitivity'),
-    audioSource: $('audioSource'), audioSourceField: $('audioSourceField'),
+    audioSource: $('audioSource'), audioSourceField: $('audioSourceField'), homophone: $('homophoneToggle'),
     loadWhisper: $('loadWhisperBtn'), whisperProgress: $('whisperProgress'), whisperBar: $('whisperProgressBar'),
     whisperStatus: $('whisperStatus'),
     whisperFile: $('whisperFile'), whisperFileBtn: $('whisperFileBtn'), whisperFileCancelBtn: $('whisperFileCancelBtn'),
@@ -361,8 +362,29 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     }, 1500);
   }
 
+  // 同音字自動修正：勾選後才下載字典（約 1.5 MB gzip）；只修臺灣繁體中文（粵語讀音不同）。
+  // 字典還沒載完時原樣輸出，不擋逐字稿。
+  let homophoneIdx = null;
+  let homophoneLoad = null;
+  function ensureHomophones() {
+    homophoneLoad ||= fetch('dict/homophones.tsv')
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
+      .then(text => { homophoneIdx = buildIndex(text); })
+      .catch(error => {
+        console.warn('homophone dictionary failed:', error);
+        homophoneLoad = null;
+        el.homophone.checked = false;
+        showToast(t().homophoneFailed);
+        save();
+      });
+    return homophoneLoad;
+  }
+  function fixHomophones(s) {
+    return el.homophone.checked && chineseVariant() === 'twp' ? correctHomophones(homophoneIdx, s) : s;
+  }
+
   function commit(s) {
-    s = traditional((s || '').trim());
+    s = fixHomophones(traditional((s || '').trim()));
     if (!s) return;
     const segment = { time: new Date(), text: s };
     state.segments.push(segment);
@@ -379,7 +401,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     if (chineseVariant()) await ensureOpencc();
     const written = [];
     for (const line of lines) {
-      const text = traditional((line || '').trim());
+      const text = fixHomophones(traditional((line || '').trim()));
       if (!text) continue;
       state.segments.push({ time: new Date(), text });
       written.push(text);
@@ -2673,7 +2695,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       'mossSpaceLabel', 'optMossOfficial', 'optMossLitert', 'mossFileLabel',
       'voskSourceLabel', 'voskModelLabel', 'voskFileLabel', 'optVoskBuiltin', 'optVoskFile',
       'optVoskUrl', 'sherpaBaseLabel', 'whisperModelLabel', 'optWhisperTurbo', 'whisperFileBtn', 'whisperFileCancelBtn', 'vadLabel', 'optVadHigh',
-      'audioSourceLabel', 'optSrcMic', 'optSrcTab',
+      'audioSourceLabel', 'optSrcMic', 'optSrcTab', 'homophoneLabel',
       'optVadMid', 'optVadLow', 'statusEngineLabel', 'statusRuntimeLabel',
       'statusPrivacyLabel', 'statusStateLabel', 'privacySummary',
       'whistleUrlLabel', 'enginesTitle', 'riskTitle', 'privacyConclusion'
@@ -2724,6 +2746,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
         voskSource: el.voskSource.value,
         vad: el.vad.value,
         audioSource: el.audioSource.value,
+        homophone: el.homophone.checked,
         mossSpace: el.mossSpace.value,
         theme: themeMode,
         focus: focusMode
@@ -2745,6 +2768,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       if (p.voskSource && hasOption(el.voskSource, p.voskSource)) el.voskSource.value = p.voskSource;
       if (p.vad && hasOption(el.vad, p.vad)) el.vad.value = p.vad;
       if (p.audioSource && hasOption(el.audioSource, p.audioSource)) el.audioSource.value = p.audioSource;
+      if (p.homophone === true) { el.homophone.checked = true; void ensureHomophones(); }
       if (p.mossSpace && hasOption(el.mossSpace, p.mossSpace)) el.mossSpace.value = p.mossSpace;
       if (p.sherpaBase) el.sherpaBase.value = p.sherpaBase;
       if (p.whistleUrl) el.whistleUrl.value = p.whistleUrl;
@@ -2795,6 +2819,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   };
   el.vad.onchange = save;
   el.audioSource.onchange = save;
+  el.homophone.onchange = () => { if (el.homophone.checked) void ensureHomophones(); save(); };
   el.sherpaBase.onchange = () => {
     save();
     syncModelButtons();

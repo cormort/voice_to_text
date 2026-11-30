@@ -1,0 +1,30 @@
+// 同音字自動修正（src/homophone.js）＋真字典 dict/homophones.tsv
+// 跑法：node test_homophone.js
+const assert = require('assert');
+const fs = require('fs');
+
+const { buildIndex, correctHomophones } = require('./src/homophone.js');
+const idx = buildIndex(fs.readFileSync('./dict/homophones.tsv', 'utf8'));
+
+// Whisper base 在雜訊語音上真的寫出來的錯字（scratchpad 評估集）
+const fixes = [
+  ['多名立委執巡財政部長', '多名立委質詢財政部長'],
+  ['中南部地區則是多雲到情', '中南部地區則是多雲到晴'],
+  ['最後遊舍福丹尾提供', '最後遊舍福單位提供'],
+];
+for (const [wrong, right] of fixes) assert.strictEqual(correctHomophones(idx, wrong), right);
+
+// 正確句子不能被改壞：前幾條是 CHANGE 罰分調低時實際被誤改的（轉寫→撰寫、一鍵→一件…），
+// 臺北是 McBopomofo 只收「台北」造成的誤改
+const clean = [
+  'MOSS 會議轉寫', '可一鍵匯出標準字幕', '逐段重試', '沒有建置步驟', '同一套 VAD 切段',
+  '一名男子在臺北車站因為錢包遺失', '立法院今天召開財政委員會，針對明年度中央政府總預算案進行審查',
+  '北部及東北部地區將有局部短暫陣雨', '車站表示，未來會研議更完善的旅客協助機制',
+  'Hello world 123', '',
+];
+for (const s of clean) assert.strictEqual(correctHomophones(idx, s), s, `不該改：${s}`);
+
+// 沒載字典時原樣回傳
+assert.strictEqual(correctHomophones(null, '多雲到情'), '多雲到情');
+
+console.log(`homophone: ${fixes.length + clean.length + 1} checks passed`);

@@ -24,6 +24,7 @@ jobs:
           node test_storage_debug.js
           node test_warnings.js
           node test_vad.js
+          node test_homophone.js
           node test_resample.js
           node test_sherpa_decode.js
           node test_sherpa_download.js

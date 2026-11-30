@@ -236,6 +236,13 @@ Whistle 的解碼細節有一堆「寫錯會安靜壞掉」的地方，測試用
 - 🔒 **本機引擎**（Vosk／sherpa／Whisper／Whistle）：音訊完全不出裝置
 - ☁️ **雲端引擎**（Web Speech／MOSS）：音訊會送至第三方伺服器處理，請勿用於敏感性內容
 
+## 第三方資料
+
+- `dict/homophones.tsv`（同音字自動修正的字典）由 `scripts/build_homophones.py` 從
+  [openvanilla/McBopomofo](https://github.com/openvanilla/McBopomofo) 的 `Source/Data` 產生。
+  McBopomofo 以 MIT License 釋出，Copyright (c) 2011-2026 Mengjuei Hsieh et al.，
+  授權全文見 [`dict/McBopomofo-LICENSE.txt`](dict/McBopomofo-LICENSE.txt)。
+
 ## 歷史變更
 
 ### 2025-05-16
