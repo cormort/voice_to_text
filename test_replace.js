@@ -39,8 +39,9 @@ for (const s of [
   '扶不起的阿斗', 'NVDR 是存託憑證', 'Jason 說', '黑色的輪子 black wheels',
   '長官光臨', '景觀管理', '宣佈會議', '主動知會', '通情達理',
   '打樁機', '審核時間', '辦公時間', '神秘醫師', '病患人數', '只詢問', '受控於人', '新聞報道',
+  '兩次處方間隔', '各處方間的差異', '催哨',
 ]) {
   assert.strictEqual(applyRules(real, s), s, `不該改：${s}`);
 }
 
-console.log('replace: 36 checks passed');
+console.log('replace: 39 checks passed');
