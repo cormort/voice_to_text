@@ -26,10 +26,22 @@ assert.strictEqual(applyRules(real, 'U阿O比就唱進'), 'YOASOBI就唱進');
 // IVOD 試行（對照公報）收的規則
 assert.strictEqual(applyRules(real, '張景生說史獅級災難'), '張景森說史詩級災難');
 assert.strictEqual(applyRules(real, '需不需要做宜朗的高鐵'), '需不需要做宜蘭的高鐵');
+// IVOD 2026-11-30（社福＋財政）收的規則
+assert.strictEqual(applyRules(real, '前交通部長賀成旦也好'), '前交通部長賀陳旦也好');
+assert.strictEqual(applyRules(real, '在衛護部的主政之下'), '在衛福部的主政之下');
+assert.strictEqual(applyRules(real, '慢性處方間的領取率'), '慢性處方箋的領取率');
+assert.strictEqual(applyRules(real, '我要問你催哨者保護法'), '我要問你吹哨者保護法');
+assert.strictEqual(applyRules(real, '不能一顆罰金的加重'), '不能易科罰金的加重');
+assert.strictEqual(applyRules(real, '行政院版本的才畫法'), '行政院版本的財劃法');
 // 正常詞不能被換
-// 試行時因為會跨詞誤觸而不收的：長官光臨、景觀管理、宣佈會議、主動知會、通情達理
-for (const s of ['扶不起的阿斗', 'NVDR 是存託憑證', 'Jason 說', '黑色的輪子 black wheels', '長官光臨', '景觀管理', '宣佈會議', '主動知會', '通情達理']) {
+// 試行與本輪因為會跨詞誤觸或為正常詞而不收的：長官光臨、景觀管理、宣佈會議、主動知會、通情達理、打樁機、審核時間…
+for (const s of [
+  '扶不起的阿斗', 'NVDR 是存託憑證', 'Jason 說', '黑色的輪子 black wheels',
+  '長官光臨', '景觀管理', '宣佈會議', '主動知會', '通情達理',
+  '打樁機', '審核時間', '辦公時間', '神秘醫師', '病患人數', '只詢問', '受控於人', '新聞報道',
+  '兩次處方間隔', '各處方間的差異', '催哨',
+]) {
   assert.strictEqual(applyRules(real, s), s, `不該改：${s}`);
 }
 
-console.log('replace: 22 checks passed');
+console.log('replace: 39 checks passed');
