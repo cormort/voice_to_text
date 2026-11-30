@@ -252,6 +252,15 @@ node scripts/ivod_candidates.js
 node scripts/eval_dict.js --check
 ```
 
+整套流程（含審核準則、環境建置 `setup.sh`、挑會議 `find_meetings.py`、誤改檢查 `check_rules.js`）也寫成
+Claude Code skill，放在 [`tools/ivod-dict-correction-skill/`](tools/ivod-dict-correction-skill/SKILL.md)。
+在新機器上用 symlink 裝上（之後改 repo 裡的檔就等於改 skill）：
+
+```bash
+ln -s "$PWD/tools/ivod-dict-correction-skill" ~/.claude/skills/ivod-dict-correction
+bash tools/ivod-dict-correction-skill/scripts/setup.sh "$PWD"   # 模型、字典資料、Python 環境
+```
+
 會議代碼與公報從 [g0v 立法院 API](https://ly.govapi.tw/v2) 取得；公報是公文（著作權法第 9 條不受保護），音訊與逐字稿只在本機使用。
 
 ## 第三方資料

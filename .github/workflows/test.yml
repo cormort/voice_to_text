@@ -28,6 +28,7 @@ jobs:
           node test_replace.js
           node test_ivod_candidates.js
           node scripts/eval_dict.js --check
+          node tools/ivod-dict-correction-skill/scripts/check_rules.js .
           node test_sw_fetch.js
           node test_resample.js
           node test_sherpa_decode.js

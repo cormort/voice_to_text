@@ -9,7 +9,7 @@
 //   2. 檢查（任何一項不過就不是 candidate）：
 //      already-fixed   現有字典＋替換清單已經會改對
 //      in-dict-word    錯的那串本身是某個字典詞的一部分（例：通情 → 通情達理）
-//      corpus-hit      錯的那串出現在正確文字裡（eval/clean-zh.txt、各場公報、data/gazette-extra、--corpus）
+//      corpus-hit      錯的那串出現在正確文字裡（eval/clean-zh.txt、各場公報、eval/gazette、data/gazette-extra、--corpus）
 //      ortho/context   單字的用字或語境差異（他/它、的/得、佈/布…），規則改不了
 //      no-word-window  擴不成字典詞（人名、多詞），要人工判斷
 // candidate 也還要人看：2 字的觸發字可能跨詞誤觸（長官光臨 → 官光、景觀管理 → 觀管），工具抓不到。
@@ -45,9 +45,10 @@ function main() {
 
   const meetings = fs.readdirSync(data).filter(d => fs.existsSync(path.join(data, d, 'pairs.json')));
   const corpusFiles = [path.join(root, 'eval/clean-zh.txt'), ...meetings.map(m => path.join(data, m, 'gazette.txt'))];
-  // data/gazette-extra/：只拿來當正確文字的公報（沒有對應音訊也沒關係），收得越多檢查越嚴
-  const gx = path.join(root, 'data/gazette-extra');
-  if (fs.existsSync(gx)) corpusFiles.push(...fs.readdirSync(gx).filter(f => f.endsWith('.txt')).map(f => path.join(gx, f)));
+  // eval/gazette/（進 repo）與 data/gazette-extra/（本機）：只拿來當正確文字的公報，收得越多檢查越嚴
+  for (const dir of ['eval/gazette', 'data/gazette-extra'].map(d => path.join(root, d))) {
+    if (fs.existsSync(dir)) corpusFiles.push(...fs.readdirSync(dir).filter(f => f.endsWith('.txt')).map(f => path.join(dir, f)));
+  }
   const extra = arg('--corpus');
   if (extra) corpusFiles.push(...fs.readdirSync(extra).filter(f => f.endsWith('.txt')).map(f => path.join(extra, f)));
   const corpus = corpusFiles.map(read).join('\n');
