@@ -17,6 +17,7 @@ const fixes = [
   ['委員王定與質詢', '委員王定宇質詢'],
   ['院長卓榮太今天', '院長卓榮泰今天'],
   ['金管匯主委', '金管會主委'],
+  ['唱進臺北大具但', '唱進臺北大巨蛋'],
 ];
 for (const [wrong, right] of fixes) assert.strictEqual(correctHomophones(idx, wrong), right);
 
