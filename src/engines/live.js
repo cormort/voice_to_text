@@ -95,7 +95,7 @@ export function createLiveEngine(ctx, spec) {
       await runtime.session.start();
     } catch (error) {
       console.error(error);
-      showToast(t().mic);
+      showToast(error?.toast || t().mic);
       await stop();
     }
   }

@@ -91,6 +91,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     clearSherpaCache: $('clearSherpaCacheBtn'),
     sherpaProgress: $('sherpaProgress'), sherpaBar: $('sherpaProgressBar'), sherpaStatus: $('sherpaStatus'),
     whisperConfig: $('whisperConfig'), whisperModel: $('whisperModelSelect'), vad: $('vadSensitivity'),
+    audioSource: $('audioSource'), audioSourceField: $('audioSourceField'),
     loadWhisper: $('loadWhisperBtn'), whisperProgress: $('whisperProgress'), whisperBar: $('whisperProgressBar'),
     whisperStatus: $('whisperStatus'),
     whisperFile: $('whisperFile'), whisperFileBtn: $('whisperFileBtn'), whisperFileCancelBtn: $('whisperFileCancelBtn'),
@@ -155,9 +156,27 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       this.silent = null;
     }
     async start() {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
-      });
+      if (el.audioSource.value === 'tab') {
+        // Chrome 要求一定要要 video 才能附帶分頁音訊；拿到後把影像軌停掉只留音訊。
+        // 分頁音訊是乾淨的數位訊號，不套麥克風那組回音消除／降噪。
+        let display;
+        try {
+          display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        } catch (error) {
+          error.toast = t().tabCancelled;
+          throw error;
+        }
+        display.getVideoTracks().forEach(track => track.stop());
+        const audio = display.getAudioTracks();
+        if (!audio.length) throw Object.assign(new Error('no tab audio'), { toast: t().tabNoAudio });
+        // 使用者按 Chrome 自己的「停止分享」列 → 整個辨識一起停
+        audio[0].addEventListener('ended', () => { if (state.running && !state.stopping) toggle(); });
+        this.stream = new MediaStream(audio);
+      } else {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+        });
+      }
       this.context = new (window.AudioContext || window.webkitAudioContext)();
       await this.context.resume();
 
@@ -658,6 +677,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     el.mossConfig.classList.toggle('visible', state.engine === 'moss');
     // Vosk 與 sherpa 的語言由模型決定，隱藏語言選單
     el.languageField.style.display = (state.engine === 'vosk' || state.engine === 'sherpa' || state.engine === 'moss') ? 'none' : '';
+    // 分頁音訊只接到本機引擎的 AudioCapture；Web Speech 只能吃麥克風，MOSS 是上傳檔案。手機沒有 getDisplayMedia。
+    el.audioSourceField.style.display = (state.engine === 'webspeech' || state.engine === 'moss' || !navigator.mediaDevices?.getDisplayMedia) ? 'none' : '';
 
     const local = state.engine !== 'webspeech' && state.engine !== 'moss';
     const icon = local ? '🔒 ' : '☁️ ';
@@ -2650,6 +2671,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       'mossSpaceLabel', 'optMossOfficial', 'optMossLitert', 'mossFileLabel',
       'voskSourceLabel', 'voskModelLabel', 'voskFileLabel', 'optVoskBuiltin', 'optVoskFile',
       'optVoskUrl', 'sherpaBaseLabel', 'whisperModelLabel', 'optWhisperTurbo', 'whisperFileBtn', 'whisperFileCancelBtn', 'vadLabel', 'optVadHigh',
+      'audioSourceLabel', 'optSrcMic', 'optSrcTab',
       'optVadMid', 'optVadLow', 'statusEngineLabel', 'statusRuntimeLabel',
       'statusPrivacyLabel', 'statusStateLabel', 'privacySummary',
       'whistleUrlLabel', 'enginesTitle', 'riskTitle', 'privacyConclusion'
@@ -2699,6 +2721,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
         metrics: !el.metricsHud.hidden,
         voskSource: el.voskSource.value,
         vad: el.vad.value,
+        audioSource: el.audioSource.value,
         mossSpace: el.mossSpace.value,
         theme: themeMode,
         focus: focusMode
@@ -2719,6 +2742,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       if (p.whisper && hasOption(el.whisperModel, p.whisper)) el.whisperModel.value = p.whisper;
       if (p.voskSource && hasOption(el.voskSource, p.voskSource)) el.voskSource.value = p.voskSource;
       if (p.vad && hasOption(el.vad, p.vad)) el.vad.value = p.vad;
+      if (p.audioSource && hasOption(el.audioSource, p.audioSource)) el.audioSource.value = p.audioSource;
       if (p.mossSpace && hasOption(el.mossSpace, p.mossSpace)) el.mossSpace.value = p.mossSpace;
       if (p.sherpaBase) el.sherpaBase.value = p.sherpaBase;
       if (p.whistleUrl) el.whistleUrl.value = p.whistleUrl;
@@ -2768,6 +2792,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     save();
   };
   el.vad.onchange = save;
+  el.audioSource.onchange = save;
   el.sherpaBase.onchange = () => {
     save();
     syncModelButtons();
