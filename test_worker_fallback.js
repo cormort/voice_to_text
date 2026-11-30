@@ -82,11 +82,26 @@ async function whisperFallback(pw, browser) {
     };
   });
 
+  // 主執行緒那份 transformers 換成假模組：這個案例要驗的是「worker 失敗 → 退回主執行緒 → 載入
+  // 成功」這條控制流程，不是真的下載 whisper-small。原本走真模型時，乾淨的 context 每次都要從
+  // HF 重抓 encoder/decoder，網路慢就超過等待時間（實測 90 s、420 s 都還在下載），變成看網速的測試。
+  // 主執行緒的 import 是頁面發出的請求，page.route 攔得到（攔不到的只有 worker 內的請求）。
+  await page.route(/\/@huggingface\/transformers@/, (route) => route.fulfill({
+    status: 200,
+    headers: { 'content-type': 'text/javascript', 'access-control-allow-origin': '*' },
+    body: `export const env = {};
+      export async function pipeline(task, model, opts) {
+        (globalThis.__fakePipelineCalls ||= []).push({ task, model, device: opts && opts.device });
+        const asr = async () => ({ text: '' });
+        asr.dispose = async () => {};
+        return asr;
+      }`
+  }));
   await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'load' });
   await page.click('[data-engine="whisper"]');
   await page.click('#loadWhisperBtn');
   let ready = false;
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 30; i++) {   // 假模組幾秒內就會好；30 s 只是保險
     await page.waitForTimeout(1000);
     const cls = await page.evaluate(() => document.getElementById('loadWhisperBtn').className);
     if (/\bdone\b/.test(cls)) { ready = true; break; }
@@ -102,6 +117,11 @@ async function whisperFallback(pw, browser) {
   check('Whisper：確實走過 Worker 路徑（假 Worker 被使用）',
     await page.evaluate(() => !!window.__fakeWhisperWorkerUsed),
     String(await page.evaluate(() => !!window.__fakeWhisperWorkerUsed)));
+  const calls = await page.evaluate(() => globalThis.__fakePipelineCalls || []);
+  check('Whisper：退路確實在主執行緒呼叫了 pipeline()（假 transformers）', calls.length > 0,
+    JSON.stringify(calls));
+  check('Whisper：沒有真的下載模型（.onnx）', !requests.some((r) => /\.onnx(\?|$)/.test(r.url)),
+    requests.filter((r) => /\.onnx/.test(r.url)).map((r) => r.url.slice(0, 80)).join(' | ') || 'none');
   check('Whisper：沒有未捕捉的例外', !warns.some((w) => w.startsWith('pageerror:')),
     warns.find((w) => w.startsWith('pageerror:')) || 'none');
   await ctx.close();
