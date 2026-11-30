@@ -1,5 +1,7 @@
 'use strict';
 
+// v39：Whisper 即時段落改單次推論（chunk 拼接會切出半個中文字 → � 亂碼）。
+// v38：新增「瀏覽器分頁」音訊來源（getDisplayMedia）。
 // v37：UI 優化（專注模式、深淺色切換、回到底部浮動鈕、手機 Toast 避讓、Whisper 檔案拖放）。
 // v36：Whisper 新增 large-v3-turbo 與本機轉寫音訊檔，Chrome 內建 Translator 支援多來源語言。
 // v35：修正翻譯競態與佇列重置、逐字稿原地更新 TextNode、mt-worker 切換模型釋放舊管線，並預抓 ./index.html 供離線退路。
@@ -24,7 +26,7 @@
 // 而瀏覽器只會比對 sw.js 本身的位元來決定要不要更新 SW —— 只改 worker 不改 sw.js 的話，
 // install 不會重跑、cache.addAll 不會重抓，既有使用者會永遠拿到舊 worker。
 // 升版名同時讓 activate 的清快取邏輯把舊 shell 砍掉。
-const CACHE = 'stt-shell-v38';
+const CACHE = 'stt-shell-v39';
 // 只清「自己的」外殼快取版本。transformers-cache（Whisper 模型）與
 // sherpa-onnx-model-v1（sherpa 的 .data）是模型快取，砍掉會讓使用者重新下載數百 MB，
 // 所以用前綴比對而不是「除了 CACHE 以外全刪」。

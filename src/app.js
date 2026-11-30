@@ -939,10 +939,10 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     el.whisperStatus.textContent = `${t().whisperLoading} ${msg.pct}%${file ? '（' + file + '）' : ''}`;
   }
 
-  async function whisperWorkerTranscribe(audio, language) {
+  async function whisperWorkerTranscribe(audio, language, chunkLength = 15) {
     const copy = audio.slice();   // 原陣列留給主執行緒，transfer 的是這份副本
     return whisperWorkerRequest(
-      { type: 'transcribe', audio: copy, language: LANG[language], chunkLength: 15, stride: 2 },
+      { type: 'transcribe', audio: copy, language: LANG[language], chunkLength, stride: 2 },
       [copy.buffer]);
   }
 
@@ -2182,13 +2182,15 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     describe: () => ({ language: el.lang.value }),
     transcribe: async job => {
       // Worker 路徑：推論不在主執行緒，UI 不會被長時間的 chunk 卡住
+      // 即時段落不切 chunk（chunkLength 0）：VAD 段落是 15.0–15.13 秒（累積到 ≥15 秒才收），
+      // 用 chunk_length_s: 15 會多切出一段從 11 秒開始、只有約 4 秒的尾巴，
+      // 兩段 token 拼接時在吵雜語音上會掉字、截斷、繁簡混雜，拼到中文字的半個 byte 就成了 �。
+      // 段落遠小於 Whisper 的 30 秒視窗，單次推論即可，也省掉那段多餘的推論。
       const output = whisper.pipe === whisperWorkerPipeline
-        ? await whisperWorkerTranscribe(job.audio, job.language)
+        ? await whisperWorkerTranscribe(job.audio, job.language, 0)
         : await whisper.pipe(job.audio, {
             language: LANG[job.language],
             task: 'transcribe',
-            chunk_length_s: 15,
-            stride_length_s: 2,
           });
       return output?.text || '';
     },
