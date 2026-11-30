@@ -18,11 +18,12 @@ for (let i = 0; i < out.length; i++) {
   assert.ok(Math.abs(out[i] - 1) < 1e-6, `第 ${i} 格應為 1，實得 ${out[i]}`);
 }
 
-// 3) 累積誤差：連續 100 塊的輸出總長，相對於理想的 16k 取樣數不應少於 0.1%
+// 3) 累積誤差：連續 100 塊的輸出總長不應少於理想的 16k 取樣數，也不應多出 0.1% 以上
 const ideal = CHUNK * 100 / 3;
 let total = 0;
 for (let i = 0; i < 100; i++) total += resample(new Float32Array(CHUNK), 48000, 16000).length;
 assert.ok(total >= ideal, `100 塊累積應不少於 ${ideal.toFixed(0)} samples，實得 ${total}`);
+assert.ok(total <= ideal * 1.001, `100 塊累積不應比理想多出 0.1% 以上（${(ideal * 1.001).toFixed(0)}），實得 ${total}`);
 
 // 4) 同取樣率直接原樣回傳；非整數倍（44.1k→16k）仍走線性內插且長度合理
 assert.strictEqual(resample(new Float32Array(CHUNK), 16000, 16000).length, CHUNK, '同取樣率應原樣回傳');
