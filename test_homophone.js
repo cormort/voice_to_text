@@ -10,7 +10,9 @@ const idx = buildIndex(fs.readFileSync('./dict/homophones.tsv', 'utf8'));
 const fixes = [
   ['多名立委執巡財政部長', '多名立委質詢財政部長'],
   ['中南部地區則是多雲到情', '中南部地區則是多雲到晴'],
-  ['最後遊舍福丹尾提供', '最後遊舍福單位提供'],
+  // 社福是 dict/extra-words.txt 補的（McBopomofo 只收「社會福利」）
+  ['最後遊舍福丹尾提供', '最後遊社福單位提供'],
+  ['最後由舍福單位提供', '最後由社福單位提供'],
 ];
 for (const [wrong, right] of fixes) assert.strictEqual(correctHomophones(idx, wrong), right);
 
