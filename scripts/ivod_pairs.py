@@ -58,18 +58,21 @@ def fetch_meeting(code, out, min_seconds, max_clips):
     return clips
 
 
-def transcribe(out, clips, model_dir):
+def transcribe(out, clips, model_dir, vad=None):
     path = f'{out}/asr.json'
     done = json.load(open(path)) if os.path.exists(path) else {}
     todo = [c for c in clips if str(c['id']) not in done]
     if not todo:
         return done
     import wave, numpy as np, sherpa_onnx, opencc
-    rec = sherpa_onnx.OfflineRecognizer.from_sense_voice(model=f'{model_dir}/model.int8.onnx', tokens=f'{model_dir}/tokens.txt',
-                                                        language='auto', use_itn=True, num_threads=4)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from sensevoice_ft import load_recognizer
+    # 預設是網站的 SenseVoice；--model-dir 指向 zipformer 目錄時改用精簡模式的模型（只支援離線模型）
+    rec, online = load_recognizer(model_dir, 'model.int8.onnx', 4)
+    assert not online, '串流模型請先用 sensevoice_ft.py eval'
     cc = opencc.OpenCC('s2twp')
     cfg = sherpa_onnx.VadModelConfig()
-    cfg.silero_vad.model = f'{model_dir}/silero_vad.onnx'
+    cfg.silero_vad.model = vad or f'{model_dir}/silero_vad.onnx'
     cfg.silero_vad.min_silence_duration = 0.8      # 與網站的 VAD 一致：0.8 秒靜音或滿 15 秒收一段
     cfg.silero_vad.max_speech_duration = 15
     cfg.sample_rate = 16000
@@ -145,7 +148,8 @@ def align(out, clips, asr, readings, code):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--meeting', action='append', required=True)
-    ap.add_argument('--model-dir', required=True)
+    ap.add_argument('--model-dir', required=True, help='SenseVoice 目錄；精簡模式給 zipformer 目錄（路徑含 zipformer）')
+    ap.add_argument('--vad', help='silero_vad.onnx（預設在 --model-dir 裡）')
     ap.add_argument('--mcbopomofo', required=True)
     ap.add_argument('--out', default='data/ivod')
     ap.add_argument('--min-seconds', type=int, default=300, help='略過太短的片段（多半是程序發言）')
@@ -158,7 +162,7 @@ def main():
         clips = fetch_meeting(code, out, args.min_seconds, args.max_clips)
         if not clips:
             continue
-        asr = transcribe(out, clips, args.model_dir)
+        asr = transcribe(out, clips, args.model_dir, args.vad)
         stats, pairs = align(out, clips, asr, readings, code)
         minutes = sum(int(c['seconds']) for c in clips) / 60
         print(f'  {len(clips)} 段、{minutes:.0f} 分鐘；同音差異 {len(pairs)} 筆；對齊率 ' +
