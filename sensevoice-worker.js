@@ -10,8 +10,8 @@
 //
 // 訊息協定
 //   main → worker
-//     { type:'load', dir, glueUrls:[asr.js, main.js], package:ArrayBuffer, model:'sensevoice'|'zipformer' }
-//       （package 以 transferable 傳；model 決定 .data 裡是 /sense-voice.onnx 還是 /zipformer-ctc.onnx）
+//     { type:'load', dir, glueUrls:[asr.js, main.js], package:ArrayBuffer, wasm:ArrayBuffer, model:'sensevoice'|'zipformer' }
+//       （package、wasm 以 transferable 傳；model 決定 .data 裡是 /sense-voice.onnx 還是 /zipformer-ctc.onnx）
 //     { type:'transcribe', id, audio:Float32Array }                         （audio 以 transferable 傳）
 //   worker → main
 //     { type:'ready' } | { type:'result', id, text } | { type:'error', id?, phase, message }
@@ -30,7 +30,8 @@ self.onmessage = async (event) => {
       const packageData = msg.package;
       const ready = new Promise((resolve, reject) => {
         self.Module = {
-          locateFile: path => msg.dir + path,               // .wasm 從 HF 抓
+          locateFile: path => msg.dir + path,               // 後備：沒帶 wasm 時才會從 HF 抓
+          ...(msg.wasm ? { wasmBinary: msg.wasm } : {}),     // 主執行緒已從快取／網路取得的 .wasm
           getPreloadedPackage: () => packageData,
           onRuntimeInitialized: () => resolve(self.Module),
           onAbort: why => reject(new Error(String(why))),

@@ -20,6 +20,8 @@ const VARIANTS = {
   lite: { dir: 'https://huggingface.co/cormort/sherpa-zipformer-ctc-small-zh/resolve/main/', cache: 'zipformer-lite-model-v1', model: 'zipformer' },
 };
 const DATA_FILE = 'sherpa-onnx-wasm-main-vad-asr.data';
+const WASM_URL = SV_DIR + 'sherpa-onnx-wasm-main-vad-asr.wasm';
+const ASR_JS_URL = SV_DIR + 'sherpa-onnx-asr.js';
 const GLUE_FILE = 'sherpa-onnx-wasm-main-vad-asr.js';
 const SV_SEGMENT_SECONDS = 15;
 const SV_MAX_QUEUED = 3;
@@ -83,16 +85,31 @@ export function createSenseVoiceEngine(ctx) {
       `${t().whistleDownloading} ${mb(loaded)} / ${mb(total)} MB（${(loaded / total * 100).toFixed(1)}%）`;
   }
 
-  async function fetchPackage(v) {
+  // .wasm（11.7 MB）與兩支膠水層也存進模型快取：HF 會轉址到每次換簽章、標 no-store 的 CDN 網址，
+  // 瀏覽器 HTTP 快取接不住，SW 又不管跨網域 —— 不存的話每次載入都要再抓約 12 MB，也無法離線。
+  // ponytail: 兩種模型各存一份（共用的 .wasm 會重複 12 MB），換來「清除已快取模型」一次清乾淨
+  async function cachedBytes(cache, url) {
+    const hit = cache && await cache.match(url);
+    if (hit) return hit.arrayBuffer();
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url.split('/').pop()} HTTP ${response.status}`);
+    const bytes = await response.arrayBuffer();
+    if (cache) {
+      try { await cache.put(url, new Response(bytes.slice(0))); }        // 複本：原本的 bytes 要 transfer 給 worker
+      catch (error) { console.warn('Caching', url, 'failed:', error); }
+    }
+    return bytes;
+  }
+
+  // 回傳 { buffer, fresh }：fresh＝這次真的從網路下載（才需要申請持久儲存）
+  async function fetchPackage(v, cache) {
     const url = v.dir + DATA_FILE;
-    let cache = null;
-    try { cache = await caches.open(v.cache); } catch (error) { console.warn('Cache Storage unavailable:', error); }
     const hit = cache && await cache.match(url);
     if (hit) {
       el.senseVoiceStatus.textContent = t().whistleFromCache;
       el.senseVoiceBar.classList.remove('indeterminate');
       el.senseVoiceBar.style.width = '100%';
-      return hit.arrayBuffer();
+      return { buffer: await hit.arrayBuffer(), fresh: false };
     }
     const bytes = await downloadInChunks(url, setProgress);
     if (cache) {
@@ -103,7 +120,7 @@ export function createSenseVoiceEngine(ctx) {
         showToast(t().whistleCacheFailed);
       }
     }
-    return bytes.buffer;
+    return { buffer: bytes.buffer, fresh: true };
   }
 
   // ponytail: 只走 Worker、沒有主執行緒退路 —— 240 MB 模型在主執行緒解碼會整頁凍結，退路不如直接報錯
@@ -132,15 +149,17 @@ export function createSenseVoiceEngine(ctx) {
       el.senseVoiceStatus.className = 'model-status';
       let glueUrls = [];
       try {
-        const glue = await Promise.all([SV_DIR + 'sherpa-onnx-asr.js', v.dir + GLUE_FILE].map(url => fetch(url).then(r => {
-          if (!r.ok) throw new Error(`${url.split('/').pop()} HTTP ${r.status}`);
-          return r.text();
-        })));
-        glueUrls = glue.map(src => URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
-        const packageData = await fetchPackage(v);
+        let cache = null;
+        try { cache = await caches.open(v.cache); } catch (error) { console.warn('Cache Storage unavailable:', error); }
+        const [asrJs, mainJs, wasm] = await Promise.all([ASR_JS_URL, v.dir + GLUE_FILE, WASM_URL].map(url => cachedBytes(cache, url)));
+        glueUrls = [asrJs, mainJs].map(bytes => URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' })));
+        const { buffer: packageData, fresh } = await fetchPackage(v, cache);
         el.senseVoiceStatus.textContent = loadingText();
-        // dir 只給 locateFile 找 .wasm：兩種模型共用 SV_DIR 上的同一份
-        await request({ type: 'load', dir: SV_DIR, glueUrls, package: packageData, model: v.model }, [packageData]);
+        // wasm 直接交給 worker（Module.wasmBinary）；dir 只剩 locateFile 的後備用途
+        await request({ type: 'load', dir: SV_DIR, glueUrls, package: packageData, wasm, model: v.model }, [packageData, wasm]);
+        // 第一次下載完才申請持久儲存：降低瀏覽器在空間吃緊或久未使用時清掉模型的機會
+        // （Chrome 依使用情況自動決定、Firefox 會跳一次詢問、Safari 加到主畫面才較可靠）
+        if (fresh) navigator.storage?.persist?.().catch(() => {});
         sv.loaded = true;
         sv.variant = variant;
         el.senseVoiceStatus.textContent = `${t().loaded}（${variant === 'lite' ? t().senseVoiceLiteName : 'SenseVoice'}，WASM / CPU）`;
