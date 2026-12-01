@@ -500,7 +500,7 @@
           <option value="sherpa" id="optSherpa">sherpa-onnx（本機串流）</option>
           <option value="whisper" id="optWhisper">Whisper（本機 WebGPU/WASM）</option>
           <option value="whistle" id="optWhistle">Whistle（本機，16.9 MB）</option>
-          <option value="sensevoice" id="optSenseVoice">SenseVoice（本機，中英日韓粵，約 240 MB）</option>
+          <option value="sensevoice" id="optSenseVoice">SenseVoice（本機，約 240 MB；可選 63 MB 精簡模式）</option>
           <option value="underdog" id="optUnderdog">Underdog Bark 3.0（本機，英文，約 500 MB）</option>
           <option value="moss" id="optMoss">MOSS 會議轉寫（雲端 Space，批次）</option>
         </select>
@@ -564,6 +564,9 @@
       </section>
 
       <section class="panel engine-config" id="senseVoiceConfig">
+        <div class="row"><label for="senseVoiceVariant" id="senseVoiceVariantLabel">模型：</label><select id="senseVoiceVariant">
+          <option value="standard" selected id="optSenseVoiceStd">標準：SenseVoice（約 240 MB，有標點與數字，中英日韓粵）</option><option value="lite" id="optSenseVoiceLite">精簡：Zipformer（約 63 MB，只有中文，無標點）</option>
+        </select></div>
         <div class="row"><button class="action" id="loadSenseVoiceBtn" type="button">載入模型</button><button class="action" id="clearSenseVoiceCacheBtn" type="button">清除已快取模型</button></div>
         <div class="progress" id="senseVoiceProgress"><div id="senseVoiceProgressBar"></div></div><div class="model-status" id="senseVoiceStatus"></div>
         <p class="hint" id="senseVoiceHint"></p>

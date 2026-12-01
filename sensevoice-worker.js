@@ -10,7 +10,8 @@
 //
 // 訊息協定
 //   main → worker
-//     { type:'load', dir, glueUrls:[asr.js, main.js], package:ArrayBuffer }  （package 以 transferable 傳）
+//     { type:'load', dir, glueUrls:[asr.js, main.js], package:ArrayBuffer, model:'sensevoice'|'zipformer' }
+//       （package 以 transferable 傳；model 決定 .data 裡是 /sense-voice.onnx 還是 /zipformer-ctc.onnx）
 //     { type:'transcribe', id, audio:Float32Array }                         （audio 以 transferable 傳）
 //   worker → main
 //     { type:'ready' } | { type:'result', id, text } | { type:'error', id?, phase, message }
@@ -39,11 +40,12 @@ self.onmessage = async (event) => {
       const module = await ready;
       // ponytail: 語言固定 auto（SenseVoice 自己判斷中英日韓粵）；指定語言要重建 recognizer、
       // 等於再吃一份 240 MB 記憶體，實測 auto 對中文的結果與指定 zh 相同
+      // 精簡模式的 zipformer-ctc-small-zh：只有中文、沒有標點與數字轉換（ITN）
+      const model = msg.model === 'zipformer'
+        ? { zipformerCtc: { model: './zipformer-ctc.onnx' } }
+        : { senseVoice: { model: './sense-voice.onnx', language: 'auto', useInverseTextNormalization: 1 } };
       recognizer = new OfflineRecognizer({
-        modelConfig: {
-          tokens: './tokens.txt', numThreads: 1, debug: 0,
-          senseVoice: { model: './sense-voice.onnx', language: 'auto', useInverseTextNormalization: 1 },
-        },
+        modelConfig: { tokens: './tokens.txt', numThreads: 1, debug: 0, ...model },
       }, module);
       post({ type: 'ready' });
     } catch (error) {
