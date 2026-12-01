@@ -23,8 +23,9 @@
 | `eval/rejected-pairs.txt` | 不收的候選與理由：`官光=觀光  # 長官光臨` |
 | `test_replace.js` | 新規則的正例 1–2 條、被擋下規則的反例 |
 | `eval/gazette/*.txt` | 可以新增公報純文字（讓誤改檢查更嚴）；不要改既有的 |
+| `dict/keep-words.txt`、`dict/homophones.tsv` | **只能由腳本重新產生**：新增公報或改了替換清單後，跑 `node scripts/build_keep_words.js` 再跑 `python3 scripts/build_homophones.py data/mcbopomofo 83bef8397287639eb321f25fe420a95f42303c72`（否則 CI 的公報誤改檢查會失敗） |
 
-**不要動** 網站程式（`src/`、`index.html`、`sw.js`）、`dict/homophones.tsv`、`dict/extra-*.txt`、CI 設定。
+**不要動** 網站程式（`src/`、`index.html`、`sw.js`）、`dict/extra-*.txt`、CI 設定；`dict/homophones.tsv` 不要手改。
 `sw.js` 的版本由維護者在合併時升。
 
 ### 審核：最容易出錯的地方
@@ -38,7 +39,7 @@
 
 ```bash
 node tools/ivod-dict-correction-skill/scripts/check_rules.js .   # 正確文字 0 行被改動
-node scripts/eval_dict.js --check                                  # 評估集 0 誤改、不變差
+node scripts/eval_dict.js --check                                  # 評估集 0 誤改、不變差；公報經完整修正 0 行被改動
 node test_replace.js
 ```
 

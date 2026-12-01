@@ -108,6 +108,9 @@ node scripts/eval_dict.js --check        # 評估集：0 誤改、修正後不�
   不升版的話已開過網站的使用者會一直拿到舊字典。
 - 提交訊息寫清楚：會議代碼、分鐘數、差異 → 候選 → 收錄的漏斗、不收的理由、驗證結果。
 - 收集到的新公報純文字可以複製進 `eval/gazette/`（公文、無著作權問題），讓 CI 的誤改檢查越來越嚴。
+  **加了公報或改了替換清單，要重跑** `node scripts/build_keep_words.js` 與 `build_homophones.py` ——
+  同音字修正會把公報裡的名字、用語誤改（郭委員昱晴→籲請、臺美→太美），保護詞清單就是從公報產生來擋這個的；
+  沒重跑的話 `eval_dict.js --check` 的「公報誤改」會失敗。
 - **只有使用者要求才 commit／push**（「Commit only」就不要 push）。push 後等 CI 與 Pages，確認線上 `sw.js` 版本與
   `dict/replacements.txt` 內容已更新。
 - 如果是沒有人在旁邊的 agent（Codex、agy 等非互動執行）：照 repo 根目錄的 `AGENTS.md`——只改替換清單／rejected／

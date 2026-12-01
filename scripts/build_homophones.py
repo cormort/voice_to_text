@@ -50,8 +50,20 @@ for line in (l for f in sorted(glob.glob('dict/extra-*.txt')) for l in open(f, e
             readings[w].append(' '.join(combo))
     freq[w] = max(freq[w], EXTRA_FREQ)
 
+# 保護詞（dict/keep-words.txt，scripts/build_keep_words.js 產生）：讀音留空、詞頻 0，只讓修正器認成「是詞、不要動」
+keep = set()
+try:
+    for line in open('dict/keep-words.txt', encoding='utf-8'):
+        w = line.strip()
+        if w and not w.startswith('#') and w not in readings:
+            keep.add(w)
+except FileNotFoundError:
+    pass
+
 with open('dict/homophones.tsv', 'w', encoding='utf-8') as out:
     out.write(f'# openvanilla/McBopomofo Source/Data（{commit[:12]}，MIT，見 McBopomofo-LICENSE.txt）＋ extra-*.txt；由 scripts/build_homophones.py 產生\n')
     for w in sorted(readings):
         out.write(f'{w}\t{";".join(readings[w])}\t{freq.get(w, 0)}\n')
-print(len(readings), 'entries; skipped:', ' '.join(skipped) or 'none')
+    for w in sorted(keep):
+        out.write(f'{w}\t\t0\n')
+print(len(readings), 'entries +', len(keep), 'keep words; skipped:', ' '.join(skipped) or 'none')

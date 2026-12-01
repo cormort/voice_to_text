@@ -8,6 +8,12 @@
 //   CHANGE 10 → 幾乎不改
 // 改壞正確文字比漏修更糟，所以取 7。字典沒收的新詞（轉寫、重試）是誤改的主因。
 //
+// 2026-12 用立法院公報（2.4 萬行正確文字）重新量：CHANGE 7 會改壞 2.8% 的行 —— 委員名字（郭委員「昱晴」→籲請、
+// 「正鈐」→掙錢）、臺美→太美、堰塞→顏色。對策不是調高門檻（門檻 9／11 把真正的修正砍掉一半以上），
+// 而是「保護詞」：dict/keep-words.txt 列出在公報裡出現、但修正器會誤改的字串（scripts/build_keep_words.js 產生），
+// 合併進字典時讀音留空、詞頻 0 —— 只讓它們被認成「是詞、不要動」，不會變成被換進去的候選。
+// 留出一半公報實測：誤改 318 → 107 行，IVOD 逐字稿的同音修正收穫 +90 → +97 字。
+//
 // 字典 dict/homophones.tsv 由 scripts/build_homophones.py 從 McBopomofo（MIT）產生。
 
 const KEEP = 3;
@@ -35,6 +41,8 @@ function buildIndex(tsv) {
     const [w, rs, n] = line.split('\t');
     const count = +n || 0;
     total += count;
+    // 保護詞（讀音留空）：只認成詞、不當替換候選
+    if (!rs) { words.add(w); continue; }
     if (w.length === 1) {
       chars.set(w, rs.split(';'));
       freq.set(w, count);

@@ -7,6 +7,7 @@
 // 資料：
 //   eval/asr-noisy.json  對照稿＋各引擎實際輸出（見檔內 _note）
 //   eval/clean-zh.txt    正確中文子句快照：一句都不能被改動
+//   eval/gazette/*.txt   立法院公報（正確文字）：完整修正後一行都不能被改動（改了就要重跑 build_keep_words.js）
 // 套用順序與 App 相同：精確替換（dict/replacements.txt）→ 同音字修正（dict/homophones.tsv）。
 const fs = require('fs');
 const path = require('path');
@@ -48,6 +49,15 @@ const refClauses = ev.reference.split(/[，。]/).filter(Boolean);
 const broken = [...clean, ...refClauses].filter(s => fix(s) !== s);
 console.log(`\n正確文字誤改：${broken.length} / ${clean.length + refClauses.length} 句`);
 for (const s of broken.slice(0, 20)) console.log(`  ${s}\n→ ${fix(s)}`);
+
+// 公報：同音字修正最容易在這裡誤改委員名字、政策用語（昱晴→籲請、臺美→太美），保護詞就是從這裡產生的
+const gazDir = path.join(root, 'eval/gazette');
+const gazLines = fs.readdirSync(gazDir).filter(f => f.endsWith('.txt'))
+  .flatMap(f => fs.readFileSync(path.join(gazDir, f), 'utf8').split('\n')).filter(l => /[\u4e00-\u9fff]/.test(l));
+const gazBroken = gazLines.filter(l => fix(l) !== l);
+console.log(`公報誤改：${gazBroken.length} / ${gazLines.length} 行`);
+for (const l of gazBroken.slice(0, 10)) console.log(`  ${l.trim().slice(0, 60)}\n→ ${fix(l).trim().slice(0, 60)}`);
+broken.push(...gazBroken);
 
 if (process.argv.includes('--check') && (broken.length || worse)) {
   console.error(`\n未通過：誤改 ${broken.length} 句、變差的引擎 ${worse} 個`);

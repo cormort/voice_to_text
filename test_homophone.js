@@ -31,7 +31,13 @@ const clean = [
 ];
 for (const s of clean) assert.strictEqual(correctHomophones(idx, s), s, `不該改：${s}`);
 
+// 公報裡被誤改過的正確文字（保護詞 dict/keep-words.txt）：委員名字、政策用語
+const gazette = ['郭委員昱晴：', '鄭委員正鈐', '陳委員亭妃', '徐委員欣瑩', '臺美關稅談判', '堰塞湖潰堤', '執刀的醫師', '非歸責於執行單位'];
+for (const s of gazette) {
+  assert.strictEqual(correctHomophones(idx, s), s, `不該改：${s}`);
+}
+
 // 沒載字典時原樣回傳
 assert.strictEqual(correctHomophones(null, '多雲到情'), '多雲到情');
 
-console.log(`homophone: ${fixes.length + clean.length + 1} checks passed`);
+console.log(`homophone: ${fixes.length + clean.length + gazette.length + 1} checks passed`);
