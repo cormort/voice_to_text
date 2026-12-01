@@ -127,10 +127,45 @@
 
 **結論**：不換。SenseVoice 一個模型就同時有標點和數字轉換，換成 Zipformer 省下的大小和速度不夠彌補。只有在「下載量一定要小、而且可以不要標點」的情況（例如手機流量有限的精簡模式），才值得考慮只用離線 small CTC（63 MB），讓輸出保留中文數字。
 
+## 8. BlackBear-ASR（2026-12-01，本機 M4 實測）
+
+[BlackBear-ASR](https://github.com/OpenFormosa/blackbear-asr) 是 OpenFormosa 社群釋出的模型（Apache-2.0）。它由 220M 參數的串流聲學編碼器和 1.12B 參數的語言模型 Barbet 組成，國語、臺語都聽得懂，支援熱詞和指令。權重 5.4 GB，推論記憶體也約 5.4 GB，所以**放不進瀏覽器**。這裡要回答的是：在立法院質詢上它比 SenseVoice 準多少。
+
+測試集與第 7 節相同（6 場會議，1,348 句，6.28 h），用 `scripts/eval_blackbear.py` 在 M4（24 GB）上以 MLX 解碼（8-bit 量化），RTF 約 0.11。
+
+| 模型 | CER（1,348 句） | ratio≥0.8（575 句） | 參考無數字（960 句） | 大小 |
+|---|---|---|---|---|
+| **BlackBear-ASR** | **28.02 %** | **16.84 %** | **27.32 %** | 5.4 GB |
+| SenseVoice（網站現用） | 29.10 % | 18.04 % | 28.68 % | 239 MB |
+| zipformer-ctc-small（精簡模式） | 29.81 % | 19.68 % | 27.66 % | 63 MB |
+
+每場 CER，BlackBear 對 SenseVoice：
+
+| 會議 | BlackBear | SenseVoice |
+|---|---|---|
+| 委員會-11-4-15-21 | 18.2 % | 19.6 % |
+| 委員會-11-4-20-19 | 28.5 % | 30.6 % |
+| 委員會-11-4-22-15 | **34.5 %** | 29.5 % |
+| 委員會-11-4-23-15 | 28.8 % | 31.2 % |
+| 委員會-11-4-26-22 | 26.7 % | 30.5 % |
+| 委員會-11-4-35-28 | 25.7 % | 26.9 % |
+
+- **6 場裡有 5 場最好**。輸出是繁體，帶標點和阿拉伯數字，很接近公報的寫法。
+- **語言模型解碼會出錯**：1,348 句裡有 20 句出事，其中 13 句同一段話重複寫好幾次，7 句只寫出開頭就停了。22-15 那場的落後幾乎全來自其中 5 句。把這 20 句排除後，三個模型的 CER 是 BlackBear 26.57 %、SenseVoice 28.96 %、Zipformer 29.69 %。
+- **跟官方數字差很多**：官方自報臺灣國語 5.28 %，這裡三個模型都在 28 % 左右。原因是公報刪了贅字、改寫了句子，加上質詢口語和插話，這個測試集對所有模型都難。
+- **記憶體**：連續解碼約 280 句後，MLX 和 MPS 的快取會累積到 OOM（MPS 上限 30 GB）。腳本每句清一次快取，並且每 150 句換一個新程序。
+- **熱詞還沒測**：官方說給熱詞清單可以把罕見詞準確率從 87.2 % 提升到 98.3 %，字典裡的人名和機關名可以拿來當熱詞試。
+
+**結論**：BlackBear 比 SenseVoice 準約 1 個百分點（排除失誤句後約 2.4 個百分點），但它不能放進網站，偶爾還會整句出錯。比較適合在 Mac 上離線處理：
+- **字典矯正**：拿它跟 SenseVoice 的結果交叉比對，更快找出 SenseVoice 的錯字。
+- **蒸餾的老師**：它在臺灣國語和臺語都比 SenseVoice 強，授權也允許。
+- **臺語片段**：處理 SenseVoice 和 Zipformer 都聽不懂的臺語。
+
 ## 檔案
 
 - `scripts/ivod_segments.py`：切句、對齊、輸出 manifest
 - `scripts/sensevoice_ft.py`：`prep`（切 wav、標註轉簡體、產生 FunASR jsonl）和 `eval`（用 sherpa-onnx 算 CER 和 RTF，支援 SenseVoice、Zipformer CTC／transducer，可加 `--itn`、`--punct`）
 - `scripts/sensevoice_export.py`：把微調後的 checkpoint 匯出成 sherpa-onnx int8
+- `scripts/eval_blackbear.py`：用 BlackBear-ASR（MLX）解碼測試集並算 CER（第 8 節）
 - `notebooks/sensevoice_finetune_colab.ipynb`：Colab 上的訓練、匯出、評估流程
 - 產出的資料在 `data/finetune/`（gitignored）：`manifest.jsonl`、`clipref.json`、`sv/`、`sv.tar`
