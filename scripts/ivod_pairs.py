@@ -53,8 +53,10 @@ def fetch_meeting(code, out, min_seconds, max_clips):
     for c in clips:
         wav = f'{out}/audio/{c["id"]}.wav'
         if not os.path.exists(wav):
+            # 先寫 .part 再改名：下載中斷時不會留下半個 wav（之後的執行會把它當成已下載）
             subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-user_agent', UA, '-i', c['url'],
-                            '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], check=True)
+                            '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', wav + '.part'], check=True)
+            os.replace(wav + '.part', wav)
     return clips
 
 
