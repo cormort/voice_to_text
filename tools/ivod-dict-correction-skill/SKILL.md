@@ -50,8 +50,13 @@ cd $REPO && data/.venv/bin/python scripts/ivod_pairs.py \
   --model-dir data/models --mcbopomofo data/mcbopomofo --max-clips 6
 ```
 
-約每小時音訊 5 分鐘（多半在下載）。每一步都有快取，中斷了重跑就好。印出的「對齊率」低於 0.6 的片段，
+約每小時音訊 5 分鐘（多半在下載）。
+每一步都有快取，中斷了重跑就好。印出的「對齊率」低於 0.6 的片段，
 多半是公報段落找錯或片段不是質詢，可以忽略。
+
+**收集精簡模式（Zipformer）的錯字**：`--model-dir data/models-zip/<zipformer 目錄> --vad data/models/silero_vad.onnx --out data/ivod-zip`，
+`data/ivod-zip/<會議>/` 先用符號連結指向 `data/ivod/<會議>/` 的 `clips.json`、`gazette.txt`、`audio`（不必重下載）；
+彙整用 `node scripts/ivod_candidates.js --data data/ivod-zip`。字典全站共用，規則對 SenseVoice 也生效，收窄觸發字的標準不變。
 
 ## 3. 彙整成審核表
 
