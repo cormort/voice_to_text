@@ -98,10 +98,39 @@
 
 `ivod_pairs.py` 已經能批次抓資料，跑一場的成本主要是下載和 VAD 解碼（M4 上每小時音訊約 1 分鐘）。
 
+## 7. 其他現成模型：Zipformer（2026-12-01，本機 M4 實測）
+
+想知道有沒有更小、更快、或能串流的模型可以替代 SenseVoice。比較對象是 sherpa-onnx 官方的三個中文 Zipformer 模型。
+這裡不涉及訓練，所以 6 場會議都能當測試集：ratio ≥ 0.6，共 1,348 句、6.28 h（`prep` 時對每場都加 `--test`）。
+評估用 `sensevoice_ft.py eval`，參數 `--threads 1`，英文不分大小寫。
+
+| 模型 | 大小（int8） | CER（全部 1,348 句） | ratio≥0.8（575 句） | 參考無數字（960 句） | RTF* |
+|---|---|---|---|---|---|
+| **SenseVoice（網站現用）** | 239 MB | **29.09 %** | **18.02 %** | 28.66 % | 0.029 |
+| zipformer-ctc-small 離線（2025-07-16） | 63 MB | 29.80 % | 19.67 % | **27.64 %** | 0.013 |
+| 　＋ 數字轉換（`itn_zh_number.fst`） | ＋26 KB | 29.94 % | 19.84 % | 29.13 % | 0.013 |
+| 　＋ 數字轉換 ＋ 標點（ct-transformer int8） | ＋75 MB | （標點不影響 CER） | | | 0.039 |
+| streaming-zipformer-small-ctc（2025-04-01）＋ 數字轉換 | 26 MB | 34.54 % | 24.37 % | 33.69 % | 0.014 |
+| streaming-zipformer transducer（2025-06-30）＋ 數字轉換 | 167 MB | 33.25 % | 22.30 % | 32.56 % | 0.044 |
+
+\* RTF 是在 M4、單執行緒、單獨執行時量的。SenseVoice、離線 CTC、串流 CTC、transducer 取自委員會-11-4-35-28 那場；加標點的 0.039 也是同一場。6 場平行跑時 RTF 會上升，但模型之間的相對快慢不變。
+
+每場 CER（全部句）：SenseVoice 和離線 CTC 都是在 委員會-11-4-15-21 最低（19.6 % 對 20.3 %）、20-19 最高（30.6 % 對 32.7 %）。6 場裡只有 23-15 是 Zipformer 比較好（31.0 % 對 31.2 %），整體排名在每場都差不多。
+
+- **離線 small CTC 跟 SenseVoice 不相上下**：整體 CER 差 0.7 個百分點。如果只看參考答案沒有數字的句子，它反而好 1 個百分點。它幾乎不輸出「啊、呃」這類贅字，比較接近公報的寫法，也有幾處 SenseVoice 聽錯、它聽對的例子（又要編、說客）。不過「任性→韌性」「社服→社福」這類錯字兩邊都一樣錯。
+- **少了 SenseVoice 內建的兩樣東西**：
+  - **數字轉換**：sherpa-onnx 的 `itn_zh_number.fst` 會把中文數字轉成阿拉伯數字，但轉得太粗。「一個／一些／一次」也會被轉成「1個／1些／1次」，「一兆兩千五百億」變成「1兆兩千500億」。加上之後 CER 反而小幅變差。
+  - **標點**：ct-transformer 標點模型效果不錯，斷句跟公報很接近。但它本身就有 75 MB，執行時間是辨識的 2 倍。
+  - 把三樣加起來：Zipformer 63 MB ＋ 標點 75 MB ＝ 138 MB，速度跟 SenseVoice 差不多，準確度略差，數字寫法還比較亂。
+- **串流模型都差 4–5 個百分點**：如果要做邊講邊出字的即時字幕，就要接受這個準確度損失。
+- **注意**：測試句是用 SenseVoice 的對齊結果挑出來的，選樣對 SenseVoice 稍微有利。
+
+**結論**：不換。SenseVoice 一個模型就同時有標點和數字轉換，換成 Zipformer 省下的大小和速度不夠彌補。只有在「下載量一定要小、而且可以不要標點」的情況（例如手機流量有限的精簡模式），才值得考慮只用離線 small CTC（63 MB），讓輸出保留中文數字。
+
 ## 檔案
 
 - `scripts/ivod_segments.py`：切句、對齊、輸出 manifest
-- `scripts/sensevoice_ft.py`：`prep`（切 wav、標註轉簡體、產生 FunASR jsonl）和 `eval`（用 sherpa-onnx 算 CER）
+- `scripts/sensevoice_ft.py`：`prep`（切 wav、標註轉簡體、產生 FunASR jsonl）和 `eval`（用 sherpa-onnx 算 CER 和 RTF，支援 SenseVoice、Zipformer CTC／transducer，可加 `--itn`、`--punct`）
 - `scripts/sensevoice_export.py`：把微調後的 checkpoint 匯出成 sherpa-onnx int8
 - `notebooks/sensevoice_finetune_colab.ipynb`：Colab 上的訓練、匯出、評估流程
 - 產出的資料在 `data/finetune/`（gitignored）：`manifest.jsonl`、`clipref.json`、`sv/`、`sv.tar`
