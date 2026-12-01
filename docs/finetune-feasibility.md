@@ -4,11 +4,12 @@
 
 ## 結論
 
-- **技術上可行，但資料還不夠。** 6 場會議切出 8.31 h 的語音，對齊後品質夠好、能當標註的只有 **2.47 h**（ratio ≥ 0.8）。扣掉留作測試的那場，訓練資料只剩 **1.70 h**。這個量多半只會讓模型學到公報的寫法（刪贅字、數字用阿拉伯數字）和少數專有名詞，很難穩定降低 CER，還有過擬合的風險。
-- **訓練放 Colab，不在這台 Mac 上做。** 本機是 M4、24 GB 記憶體。FunASR 的 `train_ds.py` 是照 CUDA／torchrun 寫的，用 MPS 跑不是官方支援的路線。這次在本機連 torch wheel（132 MB）都下載不完，所以本機的小規模試跑沒有做。Colab 的 T4 就夠用（估計見「算力」一節）。
-- **匯出路徑很清楚：** 照 sherpa-onnx 官方的 `scripts/sense-voice/export-onnx.py` 做，只換掉權重（`scripts/sensevoice_export.py`），就能輸出 `model.int8.onnx` 和 `tokens.txt`，格式跟網站現在用的一樣（QUInt8、metadata 相同）。**這一步還沒實際跑過**，要在 Colab notebook 的匯出那格驗證。
-- **授權是最大的阻礙。** IVOD 的著作權聲明寫「僅供個人、非商業用途之使用」，而且沒有採用開放授權。研究用途做實驗大概沒問題，但要把微調後的模型公開放到 HF、讓網站使用之前，應該先向立法院確認（詳見下文）。
-- **建議：** 先把 notebook 跑一次，確認流程和 int8 匯出都通，同時拿到第一組 CER 數字。要正式微調，至少要累積到 **約 10 h 可用資料（大約 25 場）**，比較理想的是 20 h 以上（約 50 場）。授權確認之前，字典矯正這條路照常進行；兩條路不衝突。
+- **技術上可行，流程已在 Colab 上實際跑通**：從訓練、匯出 sherpa-onnx int8 到評估都跑過了。微調後 CER 從 **26.99 % 降到 25.70 %**（相對改善 4.8 %）。匯出的 `model.int8.onnx` 跟網站現在用的模型格式、大小都一樣（239,233,841 bytes），可以直接替換。
+- **但目前的改善幾乎都是「學會公報的寫法」**：贅字從 396 字減到 131 字。真正聽錯的字（任性→韌性、U要邊→又要編、社服→社福）都沒有修正。原因是可用資料只有 **2.47 h**（ratio ≥ 0.8），扣掉測試集後訓練資料只剩 **1.70 h**。
+- **標註一定要轉成簡體。** 第一輪直接用公報的繁體字當標註，CER 反而從 27 % 惡化到 **39 %**：模型把繁簡不同的字（們、個、預、機……）整個漏掉。改成簡體標註後才變成上面的改善。
+- **算力不是瓶頸。** 在 Colab T4 上，10 epoch 只要約 11 分鐘。這台 Mac（M4）不用來訓練：FunASR 是照 CUDA 寫的，而且這裡的網路連 torch 都裝不起來。
+- **授權是最大的阻礙。** IVOD 的著作權聲明寫「僅供個人、非商業用途之使用」。要把模型公開放到 HF、讓網站使用之前，應該先向立法院確認。
+- **建議：** 現在不要換掉網站的模型。改善只有 1–2 個百分點，而且主要是輸出風格的差異，現有的字典矯正就能處理大部分。要讓模型真正學會專有名詞和同音字，至少要累積到 **約 10 h 可用資料（約 25 場）**，再拿 2–3 整場會議當測試集重新評估。授權確認之前，資料可以先累積，訓練流程已經準備好了。
 
 ## 1. 資料集
 
@@ -61,17 +62,28 @@
 
 注意：測試句是依「基準 ASR 和公報對得多好」挑出來的，所以 clean 子集的 CER 天生偏低。CER 裡也混了公報刪贅字、改寫造成的差異，不全是辨識錯誤。比較微調前後時，要看同一組句子 CER 的**相對變化**；`test`（≥0.6）的選樣偏差最小。
 
-## 4. 微調與匯出
+## 4. 微調與匯出（Colab 實測，2026-12-01）
 
-- 做法：`notebooks/sensevoice_finetune_colab.ipynb`。這份 notebook 沿用 SenseVoice 官方 `finetune.sh` 的 FunASR `train_ds.py` 參數，資料少，所以改成 lr 5e-5、10 epoch，最後取最好的 3 個 checkpoint 平均。接著用 `scripts/sensevoice_export.py` 匯出 int8，再用 `sensevoice_ft.py eval` 拿同一份 `test.jsonl` 比較基準和微調後的 CER。
-- 交接給 Colab：本機已經打包好 `data/finetune/sv.tar`（374 MB，裡面有切好的 wav 和 jsonl）。把它和 `scripts/sensevoice_ft.py`、`scripts/sensevoice_export.py` 一起放到 Google Drive 的 `MyDrive/voice_to_text_ft/`，然後依序執行 notebook。
-- **微調後的 CER：還沒測。** 結果出來後補在這裡。
-- 網站要換模型的話：把匯出的 `model.int8.onnx` 和 `tokens.txt` 上傳到 HF `cormort/sherpa-sensevoice` 的新路徑，再調整網站載入的 URL 和 SW 版本。**這些都要等 CER 確實改善、授權也確認之後才做。**
+設定：FunASR 1.4.29 的 `train_ds.py`，從 `iic/SenseVoiceSmall` 開始訓練，lr 5e-5，10 epoch，batch 6000 tokens，用 Colab Pro 的 T4（要求 L4 但沒配到）。FunASR 這版沒有 acc 指標，所以不會產生 avg 或 best checkpoint，直接用 `model.pt.ep10`。
 
-## 5. 算力與成本（估計，未實測）
+| 測試集（委員會-11-4-35-28） | 句數 | 基準 | 第一輪（繁體標註） | **第二輪（簡體標註）** |
+|---|---|---|---|---|
+| ratio ≥ 0.6 | 285 | 26.99 % | 38.85 % | **25.70 %** |
+| ratio ≥ 0.8 | 142 | 17.39 % | 30.78 % | **16.77 %** |
+| ratio ≥ 0.85 | 79 | 13.21 % | 26.34 % | **13.00 %** |
 
-- SenseVoiceSmall 約 234M 參數。1.7 h 資料 × 10 epoch，在 Colab 免費版的 T4 上估計十幾到幾十分鐘，免費額度就夠。
-- 假如資料擴充到 20 h、跑 10 epoch：T4 大約幾個小時。Colab Pro 的 A100 大約 1 小時，耗用十幾個 compute units（Pro 月費約 US$10，含 100 units）。雲端 A100 的時租約 US$1–2/h，總成本不到 US$10。
+（同一份評估程式在 Colab 和本機算出的基準 CER 相差不到 0.1 %。）
+
+- **第一輪失敗的原因：** 公報是繁體，SenseVoice 原本輸出簡體。1.7 h 的資料不夠讓模型改用另一套字體，CTC 碰到繁簡不同的字乾脆輸出 blank。漏掉的字數從基準的 843 字暴增到 4,710 字，其中 67 % 是繁簡不同的字；這類字在參考文本裡只占 34 %。驗證 loss 也看得出來：第一輪從 576 降到 288，第二輪從 111 降到 81。現在 `sensevoice_ft.py prep` 會先把標註做 OpenCC t2s 轉簡體；網站本來就會用 s2twp 轉回繁體。
+- **第二輪改善了什麼：** 285 句裡 156 句變好、39 句變差。多餘的字從 3,242 減到 2,742，主要是「啊、呃、哈」這類贅字被拿掉了。但漏掉的字從 606 增加到 994：模型也學到公報會刪掉重複和口頭禪，連帶刪掉一些真的有講的字（例如「就是」變成「就」）。同音誤聽基本上沒有改善。
+- **匯出：** `scripts/sensevoice_export.py` 先載入權重，確認 `All keys matched`，再交給 sherpa-onnx 官方的 `export-onnx.py`。torch 2.14 的 `torch.onnx.export` 預設走 dynamo 路徑，會需要 onnxscript，所以這支腳本強制改用 `dynamo=False`。匯出的 int8 模型可以直接用 sherpa-onnx 的 `OfflineRecognizer.from_sense_voice` 載入解碼；上面的 CER 就是用這個 int8 模型算的。
+- **成品：** 放在 Google Drive 的 `sv_ft_out/`（第一輪）和 `sv_ft_out/run2/`（第二輪），內容包括 `model.int8.onnx`、`tokens.txt`、訓練 log、驗證 loss、`ft_eval.txt`、`test_hyp.json`。第一輪的 checkpoint `model.pt.ep10`（2.6 GB，含 optimizer 狀態）也在 `sv_ft_out/`。HF 和網站都沒有動。
+- **Colab 上遇到的狀況：** 執行階段斷線兩次，但 VM 和 `/content` 都還在，所以每一步的結果都直接寫進 Drive。用 `files.upload` 從本機上傳 374 MB 的資料太慢，大約每分鐘 4 %，改從 Drive 複製。
+
+## 5. 算力與成本（實測）
+
+- Colab Pro T4 的實際時間：從 ModelScope 下載 936 MB 權重約 3.5 分鐘；訓練 1.7 h 資料 × 10 epoch 約 11 分鐘（約 1 分鐘/epoch）；匯出約 1 分鐘；用 Colab CPU 評估 285 句約 4 分鐘（M4 上約 1 分鐘）。一輪大約 20 分鐘，用掉的 compute units 不到 1 個。
+- 用這個速度推算：20 h 資料 × 10 epoch 在 T4 上約 2 小時，大約 3–4 個 compute units（Pro 月費約 US$10，含 100 units）。
 - 結論：算力不是瓶頸，瓶頸是資料量和授權。
 
 ## 6. 需要多少場會議
@@ -80,7 +92,7 @@
 
 | 目標可用資料 | 約需會議數 | 預期效果 |
 |---|---|---|
-| ~2.5 h（現況） | 6 | 只能驗證流程。可能學到公報寫法，但 CER 改善不穩定 |
+| ~2.5 h（現況） | 6 | 實測：CER 相對改善 4.8 %，幾乎都來自刪贅字，同音字沒有修正 |
 | ~10 h | ~25 | 有機會在立法院領域（人名、機關名、質詢口語）看到明顯改善 |
 | ~20 h 以上 | ~50 | 比較可靠。測試集可以換成 2–3 整場 |
 
@@ -89,7 +101,7 @@
 ## 檔案
 
 - `scripts/ivod_segments.py`：切句、對齊、輸出 manifest
-- `scripts/sensevoice_ft.py`：`prep`（切 wav、產生 FunASR jsonl）和 `eval`（用 sherpa-onnx 算 CER）
+- `scripts/sensevoice_ft.py`：`prep`（切 wav、標註轉簡體、產生 FunASR jsonl）和 `eval`（用 sherpa-onnx 算 CER）
 - `scripts/sensevoice_export.py`：把微調後的 checkpoint 匯出成 sherpa-onnx int8
 - `notebooks/sensevoice_finetune_colab.ipynb`：Colab 上的訓練、匯出、評估流程
 - 產出的資料在 `data/finetune/`（gitignored）：`manifest.jsonl`、`clipref.json`、`sv/`、`sv.tar`

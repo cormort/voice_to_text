@@ -23,5 +23,10 @@ def from_pretrained(*a, **k):
 
 
 SenseVoiceSmall.from_pretrained = staticmethod(from_pretrained)
+
+# torch ≥2.9 的 torch.onnx.export 預設走 dynamo（要 onnxscript，dynamic_axes 也不一定吃）；
+# 官方腳本是照舊版 TorchScript 匯出寫的，固定走舊路徑
+_export = torch.onnx.export
+torch.onnx.export = lambda *a, **k: _export(*a, **{'dynamo': False, **k})
 sys.argv = [export_py]
 runpy.run_path(export_py, run_name='__main__')

@@ -13,6 +13,10 @@ norm = lambda s: NON_TEXT.sub('', s).replace('台', '臺')
 
 
 def prep(a):
+    import opencc
+    # 標註轉簡體：SenseVoice 原本就輸出簡體，網站再 s2twp。用繁體標註訓練時，1.7 h 資料學不會換字體，
+    # 繁簡不同的字（們、個、預、機…）會被 CTC 吃成 blank、整個漏掉（第一輪 CER 27%→39%）
+    t2s = opencc.OpenCC('t2s')
     rows = [json.loads(l) for l in open(a.manifest, encoding='utf-8')]
     os.makedirs(f'{a.out}/wav', exist_ok=True)
     random.seed(0)
@@ -28,7 +32,7 @@ def prep(a):
             src.setpos(int(r['start'] * 16000))
             dst = wave.open(path, 'wb'); dst.setparams(src.getparams())
             dst.writeframes(src.readframes(int((r['end'] - r['start']) * 16000))); dst.close()
-        j = {'key': key, 'source': path, 'source_len': int((r['end'] - r['start']) * 100), 'target': r['text'],
+        j = {'key': key, 'source': path, 'source_len': int((r['end'] - r['start']) * 100), 'target': t2s.convert(r['text']),
              'target_len': len(r['text']), 'text_language': '<|zh|>', 'emo_target': '<|NEUTRAL|>',
              'event_target': '<|Speech|>', 'with_or_wo_itn': '<|withitn|>', 'ratio': r['ratio'], 'asr': r['asr']}
         if test:
