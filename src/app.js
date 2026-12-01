@@ -104,6 +104,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     whistleStatus: $('whistleStatus'),
     senseVoiceConfig: $('senseVoiceConfig'), loadSenseVoice: $('loadSenseVoiceBtn'), clearSenseVoiceCache: $('clearSenseVoiceCacheBtn'),
     senseVoiceProgress: $('senseVoiceProgress'), senseVoiceBar: $('senseVoiceProgressBar'), senseVoiceStatus: $('senseVoiceStatus'),
+    senseVoiceVariant: $('senseVoiceVariant'),
     underdogConfig: $('underdogConfig'), underdogBase: $('underdogBaseUrl'), underdogVariant: $('underdogVariant'),
     loadUnderdog: $('loadUnderdogBtn'), clearUnderdogCache: $('clearUnderdogCacheBtn'),
     underdogProgress: $('underdogProgress'), underdogBar: $('underdogProgressBar'),
@@ -2708,6 +2709,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     for (const key of [
       'engineLabel', 'langLabel', 'optWebspeech', 'optVosk', 'optSherpa', 'optWhisper', 'optWhistle', 'optSenseVoice', 'optMoss',
       'optUnderdog', 'underdogBaseLabel', 'underdogVariantLabel', 'optUnderdogQ4', 'optUnderdogQ8',
+      'senseVoiceVariantLabel', 'optSenseVoiceStd', 'optSenseVoiceLite',
       'subtitleTitle', 'mtToggleLabel', 'mtScriptLabel', 'mtModelLabel', 'subScaleLabel',
       'mtEngineLabel', 'optMtOpus', 'optMtChrome',
       'optMtHant', 'optMtHans', 'optSubS', 'optSubM', 'optSubL', 'metricsToggleLabel',
@@ -2757,6 +2759,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
         whistleUrl: el.whistleUrl.value.trim(),
         underdogBase: el.underdogBase.value.trim(),
         underdogVariant: el.underdogVariant.value,
+        senseVoiceVariant: el.senseVoiceVariant.value,
         mtEnabled: mt.enabled,
         mtScript: el.mtScript.value,
         mtEngine: el.mtEngine.value,
@@ -2794,6 +2797,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       if (p.whistleUrl) el.whistleUrl.value = p.whistleUrl;
       if (p.underdogBase) el.underdogBase.value = p.underdogBase;
       if (p.underdogVariant && hasOption(el.underdogVariant, p.underdogVariant)) el.underdogVariant.value = p.underdogVariant;
+      if (p.senseVoiceVariant && hasOption(el.senseVoiceVariant, p.senseVoiceVariant)) el.senseVoiceVariant.value = p.senseVoiceVariant;
       // 內建引擎在舊版設定裡不存在；不驗證會讓 select 停在錯的值
       if (p.mtEngine === 'chrome' || p.mtEngine === 'opus') el.mtEngine.value = p.mtEngine;
       if (p.mtModel) el.mtModel.value = p.mtModel;
@@ -2905,6 +2909,17 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     if (underdogEngine.state().loaded && underdogEngine.state().base !== underdogEngine.baseResolved()) {
       el.underdogStatus.textContent = t().sourceChanged;
       el.underdogStatus.className = 'model-status';
+    }
+    save();
+    syncModelButtons();
+  };
+  el.senseVoiceVariant.onchange = () => {
+    const loaded = senseVoiceEngine.loadedVariant();
+    if (loaded) {
+      // 切回已載入的那個模型就不用重載
+      const same = loaded === el.senseVoiceVariant.value;
+      el.senseVoiceStatus.textContent = same ? t().loaded : t().modelChanged;
+      el.senseVoiceStatus.className = same ? 'model-status success' : 'model-status';
     }
     save();
     syncModelButtons();
