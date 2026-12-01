@@ -6,7 +6,8 @@
   label：老師逐句轉寫，結果附加到 labels.jsonl（可中斷續跑；要在 BlackBear 環境執行）
       python scripts/distill_prep.py label <輸出目錄>/manifest.jsonl <輸出目錄>/labels.jsonl --model <BlackBear 權重>
   filter：去掉老師出錯的句子，標註轉簡體，寫 FunASR/SenseVoice 的 train/val jsonl
-      python scripts/distill_prep.py filter <輸出目錄>/labels.jsonl <輸出目錄>
+      python scripts/distill_prep.py filter <輸出目錄>/labels.jsonl <輸出目錄> [--wav-dir <這台切出的 wav>]
+      （標註在 Mac mini 做、訓練在 Colab：Colab 重新下載＋切句，key 相同，用 --wav-dir 對應）
   testset：依 sensevoice_ft.py prep 產生的 test.jsonl，從原始片段重新切出測試句（換機器時不用搬 wav）
       python scripts/distill_prep.py testset test.jsonl <ivod 目錄> <輸出目錄>
 """
@@ -110,9 +111,11 @@ def filter_(a):
     from collections import Counter
     t2s = opencc.OpenCC('t2s')      # 標註要簡體：SenseVoice 原本就輸出簡體（docs 第 4 節，繁體標註 CER 27%→39%）
     rows = [json.loads(l) for l in open(a.labels, encoding='utf-8')]
+    if a.wav_dir:     # 標註在別台機器做的（例如 Mac mini）：改指向這台重新切出的同名句子，沒有的丟掉
+        rows = [{**r, 'source': os.path.abspath(f'{a.wav_dir}/{r["key"]}.wav')} for r in rows]
     reasons, keep = Counter(), []
     for r in rows:
-        why = verdict(r, a.min_cps, a.max_cps)
+        why = 'no-wav' if not os.path.exists(r['source']) else verdict(r, a.min_cps, a.max_cps)
         reasons[why or 'kept'] += 1
         if not why:
             keep.append(r)
@@ -163,6 +166,7 @@ def main():
     p = sub.add_parser('filter'); p.add_argument('labels'); p.add_argument('out')
     p.add_argument('--min-cps', type=float, default=2.0, help='每秒中文字數下限（國語約 4–5 字/秒）')
     p.add_argument('--max-cps', type=float, default=9.0)
+    p.add_argument('--wav-dir', help='標註是別台機器做的時候，這台切句的 wav 目錄（依 key 對應）')
     p = sub.add_parser('testset'); p.add_argument('jsonl'); p.add_argument('ivod'); p.add_argument('out')
     a = ap.parse_args()
     {'segment': segment, 'label': label, 'filter': filter_, 'testset': testset}[a.cmd](a)
