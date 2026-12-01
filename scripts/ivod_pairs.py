@@ -17,15 +17,22 @@
 輸出：<out>/<會議代碼>/{clips.json, audio/*.wav, asr.json, gazette.txt, pairs.json}
 接著跑 node scripts/ivod_candidates.js 彙整成審核表。
 """
-import argparse, collections, difflib, json, os, re, subprocess, sys, urllib.parse, urllib.request
+import argparse, collections, difflib, json, os, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 
 API = 'https://ly.govapi.tw/v2'
 UA = 'Mozilla/5.0'
 
 
 def get_json(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': UA}), timeout=60) as r:
-        return json.load(r)
+    # g0v API 有限流：同時查多場會議會回 429，退避重試（蒸餾 notebook 平行下載時實際遇到）
+    for k in range(8):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': UA}), timeout=60) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or k == 7:
+                raise
+            time.sleep(15 * (k + 1))
 
 
 def get_text(url):
