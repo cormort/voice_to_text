@@ -75,7 +75,7 @@
 （同一份評估程式在 Colab 和本機算出的基準 CER 相差不到 0.1 %。）
 
 - **第一輪失敗的原因：** 公報是繁體，SenseVoice 原本輸出簡體。1.7 h 的資料不夠讓模型改用另一套字體，CTC 碰到繁簡不同的字乾脆輸出 blank。漏掉的字數從基準的 843 字暴增到 4,710 字，其中 67 % 是繁簡不同的字；這類字在參考文本裡只占 34 %。驗證 loss 也看得出來：第一輪從 576 降到 288，第二輪從 111 降到 81。現在 `sensevoice_ft.py prep` 會先把標註做 OpenCC t2s 轉簡體；網站本來就會用 s2twp 轉回繁體。
-- **第二輪改善了什麼：** 285 句裡 156 句變好、39 句變差。多餘的字從 3,242 減到 2,742，主要是「啊、呃、哈」這類贅字被拿掉了。但漏掉的字從 606 增加到 994：模型也學到公報會刪掉重複和口頭禪，連帶刪掉一些真的有講的字（例如「就是」變成「就」）。同音誤聽基本上沒有改善。
+- **第二輪改善了什麼：** 285 句裡 156 句變好、39 句變差。多餘的字從 3,681 減到 3,114，主要是「啊、呃、哈」這類贅字被拿掉了。但漏掉的字從 843 增加到 1,272：模型也學到公報會刪掉重複和口頭禪，連帶刪掉一些真的有講的字（例如「就是」變成「就」）。同音誤聽基本上沒有改善。
 - **匯出：** `scripts/sensevoice_export.py` 先載入權重，確認 `All keys matched`，再交給 sherpa-onnx 官方的 `export-onnx.py`。torch 2.14 的 `torch.onnx.export` 預設走 dynamo 路徑，會需要 onnxscript，所以這支腳本強制改用 `dynamo=False`。匯出的 int8 模型可以直接用 sherpa-onnx 的 `OfflineRecognizer.from_sense_voice` 載入解碼；上面的 CER 就是用這個 int8 模型算的。
 - **成品：** 放在 Google Drive 的 `sv_ft_out/`（第一輪）和 `sv_ft_out/run2/`（第二輪），內容包括 `model.int8.onnx`、`tokens.txt`、訓練 log、驗證 loss、`ft_eval.txt`、`test_hyp.json`。第一輪的 checkpoint `model.pt.ep10`（2.6 GB，含 optimizer 狀態）也在 `sv_ft_out/`。HF 和網站都沒有動。
 - **Colab 上遇到的狀況：** 執行階段斷線兩次，但 VM 和 `/content` 都還在，所以每一步的結果都直接寫進 Drive。用 `files.upload` 從本機上傳 374 MB 的資料太慢，大約每分鐘 4 %，改從 Drive 複製。
