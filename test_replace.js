@@ -33,6 +33,12 @@ assert.strictEqual(applyRules(real, '慢性處方間的領取率'), '慢性處�
 assert.strictEqual(applyRules(real, '我要問你催哨者保護法'), '我要問你吹哨者保護法');
 assert.strictEqual(applyRules(real, '不能一顆罰金的加重'), '不能易科罰金的加重');
 assert.strictEqual(applyRules(real, '行政院版本的才畫法'), '行政院版本的財劃法');
+// IVOD 2026-12-01（外交國防＋教育文化）收的規則
+assert.strictEqual(applyRules(real, '因為採畫法的影響'), '因為財劃法的影響');
+assert.strictEqual(applyRules(real, '開中名義就是第一個'), '開宗明義就是第一個');
+assert.strictEqual(applyRules(real, '做這樣跌床駕物的事情'), '做這樣疊床架屋的事情');
+assert.strictEqual(applyRules(real, '因為戰鬥加級的預算卡住'), '因為戰鬥加給的預算卡住');
+assert.strictEqual(applyRules(real, '比如說邱國政部長所講的'), '比如說邱國正部長所講的');
 // 正常詞不能被換
 // 試行與本輪因為會跨詞誤觸或為正常詞而不收的：長官光臨、景觀管理、宣佈會議、主動知會、通情達理、打樁機、審核時間…
 for (const s of [
@@ -40,8 +46,9 @@ for (const s of [
   '長官光臨', '景觀管理', '宣佈會議', '主動知會', '通情達理',
   '打樁機', '審核時間', '辦公時間', '神秘醫師', '病患人數', '只詢問', '受控於人', '新聞報道',
   '兩次處方間隔', '各處方間的差異', '催哨',
+  '增加級距', '他又突然變卦了', '警察局證明', '民航庫存', '已竟全功', '飲食要素',
 ]) {
   assert.strictEqual(applyRules(real, s), s, `不該改：${s}`);
 }
 
-console.log('replace: 39 checks passed');
+console.log('replace: 50 checks passed');

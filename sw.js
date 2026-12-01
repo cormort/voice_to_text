@@ -1,5 +1,6 @@
 'use strict';
 
+// v48：dict/replacements.txt 加入 IVOD 外交國防＋教育文化 24 條規則（多條收窄成較長觸發字）。
 // v47：dict/replacements.txt 合併 PR #9（社福＋財政委員會 IVOD，8 條規則，2 條收窄觸發字）。
 // v46：dict/replacements.txt 加入 IVOD 試行的 15 條規則（對照公報產生、人工審過）。
 // v45：新增精確替換清單 src/replace.js（外殼要列入）＋ dict/replacements.txt（跟字典一樣 cache-first，改了要升版）。
@@ -35,7 +36,7 @@
 // 而瀏覽器只會比對 sw.js 本身的位元來決定要不要更新 SW —— 只改 worker 不改 sw.js 的話，
 // install 不會重跑、cache.addAll 不會重抓，既有使用者會永遠拿到舊 worker。
 // 升版名同時讓 activate 的清快取邏輯把舊 shell 砍掉。
-const CACHE = 'stt-shell-v47';
+const CACHE = 'stt-shell-v48';
 // 只清「自己的」外殼快取版本。transformers-cache（Whisper 模型）與
 // sherpa-onnx-model-v1（sherpa 的 .data）是模型快取，砍掉會讓使用者重新下載數百 MB，
 // 所以用前綴比對而不是「除了 CACHE 以外全刪」。
