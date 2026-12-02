@@ -166,3 +166,26 @@
    - **路線 B（桌機漸進增強）**：偵測 `'LanguageModel' in self` 可用時提供 Chrome 內建 AI「AI 語意檢誤」按鈕（分段推論＋字級 diff＋編輯距離過大棄用）。
 3. **長期（若要縮小體積至 ~12 MB）**：
    - 以排除 `eval/gazette` 後的台灣語料搭配真實 ASR 錯字分布（`ivod_pairs`、`eval/rejected-pairs.txt`）微調 `ckiplab/bert-tiny-chinese`，目標是把 `bert-tiny` 的 `m*` 壓低至 `bert-base` 水準，再考慮進入主畫面自動修正。
+
+---
+
+## 6. 實作落地與蒸餾學生模型三層聯測（2026-12-02）
+
+已將路線 A 落地至 [proofread.html](../proofread.html)（[bert-worker.js](../bert-worker.js)、[src/bert-tokenizer.js](../src/bert-tokenizer.js)、[scripts/export_bert_onnx.py](../scripts/export_bert_onnx.py)），並將 per-channel QUInt8 量化後的 `ckiplab/bert-base-chinese`（`model_int8.onnx` 120.0 MB + `vocab.txt` 107 KB，與 FP32 `[MASK]` cosine similarity 達 **0.9980–0.9982**）託管於 `cormort/ckiplab-bert-base-chinese-onnx`（原授權 GPL-3.0），另支援本機離線匯入。
+
+### 6.1 蒸餾學生模型 ＋ `v60` 字典 ＋ BERT 量化評估（6 場 IVOD 分層抽樣 300 句）
+
+從 6 場立院 IVOD 會議各等距抽 50 句（共 **300 句、88.6 分鐘音訊、22,005 參考字**），以蒸餾學生模型（BlackBear-ASR 蒸餾之 SenseVoiceSmall int8，4 執行緒 RTF 0.012）依序疊加 `v60` 字典與 `model_int8.onnx`（680 個候選片段耗時 16.1 秒）：
+
+| 組合 | 總編輯距離 | CER | 對比原版 SenseVoice | 對比學生原輸出 |
+|---|---:|---:|---:|---:|
+| 原版 SenseVoice（未後處理） | 6,703 | 30.46% | — | +529 |
+| 原版 SenseVoice ＋ `v60` 字典 | 6,660 | 30.27% | -43 | +486 |
+| **蒸餾學生模型（未後處理）** | **6,174** | **28.06%** | **-529**（-2.40%） | — |
+| **蒸餾學生 ＋ `v60` 字典** | **6,141** | **27.91%** | **-562**（-2.55%） | **-33** |
+| **蒸餾學生 ＋ `v60` 字典 ＋ BERT（`m≥6` 紫底）** | **6,130** | **27.86%** | **-573**（-2.60%） | **-44** |
+| 蒸餾學生 ＋ `v60` 字典 ＋ BERT（`m≥2` 含灰底全收） | 6,148 | 27.94% | -555 | -26 |
+
+- **三層單調互補**：`v60` 字典在學生輸出上仍穩定修掉 -33 字（如 `包租貸管→代`、`鍾嘉斌→佳濱`、`公股航庫→行庫`、`出口暢望→暢旺`）；BERT（`m≥6`）再補 -11 淨修正，抓出字典不敢自動動的語境錯字（`資本市足率→適`、`雲端載聚→具`、`工程太換→汰`、`擇其→這期`）。
+- **門檻分級驗證**：`m≥2` 灰底若全數自動接受反而讓編輯距離回升（6,130 → 6,148），驗證介面將紫底（`m≥6`）納入「全部接受」、灰底留給人工逐條檢視的設計合理。
+- **線上瀏覽器實測（`stt-shell-v60`，4 執行緒 WASM）**：實測蒸餾學生輸出貼入 `proofread.html` 並啟用 BERT 檢誤，命中快取後耗時 **1.56 秒**，9 處測試錯字（紅底 4、藍底 2、紫底 3）全數命中且 0 誤標。
