@@ -572,7 +572,7 @@
         <div class="row"><label for="senseVoiceVariant" id="senseVoiceVariantLabel">模型：</label><select id="senseVoiceVariant">
           <option value="standard" selected id="optSenseVoiceStd">標準：SenseVoice（約 240 MB，有標點與數字，中英日韓粵）</option><option value="lite" id="optSenseVoiceLite">精簡：Zipformer（約 63 MB，只有中文，無標點）</option>
         </select></div>
-        <div class="row"><button class="action" id="loadSenseVoiceBtn" type="button">載入模型</button><button class="action" id="clearSenseVoiceCacheBtn" type="button">清除已快取模型</button></div>
+        <div class="row"><button class="action" id="loadSenseVoiceBtn" type="button">載入模型</button><button class="action" id="clearSenseVoiceCacheBtn" type="button">清除已快取模型</button><button class="action" id="importSenseVoiceBtn" type="button">匯入模型檔</button><input id="senseVoiceFile" type="file" multiple hidden></div>
         <div class="progress" id="senseVoiceProgress"><div id="senseVoiceProgressBar"></div></div><div class="model-status" id="senseVoiceStatus"></div>
         <p class="hint" id="senseVoiceHint"></p>
       </section>
