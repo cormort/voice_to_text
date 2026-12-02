@@ -44,6 +44,7 @@ assert.strictEqual(applyRules(real, '構成一個武裝攻給的程度'), '構�
 assert.strictEqual(applyRules(real, '這幾年經濟暢望但是'), '這幾年經濟暢旺但是');
 assert.strictEqual(applyRules(real, '要到教育部來澄情'), '要到教育部來陳情');
 assert.strictEqual(applyRules(real, '民營航庫也會一起邀請'), '民營行庫也會一起邀請');
+assert.strictEqual(applyRules(real, '臺北市嵩山區'), '臺北市松山區');
 // 正常詞不能被換
 // 試行與本輪因為會跨詞誤觸或為正常詞而不收的：長官光臨、景觀管理、宣佈會議、主動知會、通情達理、打樁機、審核時間…
 for (const s of [
@@ -53,6 +54,7 @@ for (const s of [
   '兩次處方間隔', '各處方間的差異', '催哨',
   '增加級距', '他又突然變卦了', '警察局證明', '民航庫存', '已竟全功', '飲食要素',
   '進攻給予壓力', '心情舒暢望著遠方', '預算按照進度', '答應應該做', '沒有盟友', '這一步會很難', '了解運作', '郵局線上', '互相試探', '指示辦理', '執政候選人',
+  '石門區嵩山里', '中嶽嵩山',
 ]) {
   assert.strictEqual(applyRules(real, s), s, `不該改：${s}`);
 }
