@@ -19,6 +19,11 @@ const VARIANTS = {
   standard: { dir: SV_DIR, cache: 'sensevoice-model-v1', model: 'sensevoice' },
   lite: { dir: 'https://huggingface.co/cormort/sherpa-zipformer-ctc-small-zh/resolve/main/', cache: 'zipformer-lite-model-v1', model: 'zipformer' },
 };
+// 自訂模型：使用者自己匯入的 .data＋膠水層（例如只能個人使用、不能公開發佈的微調模型）。
+// 檔案只寫進這個瀏覽器的模型快取，網址是不存在的 local.invalid，只當快取的 key —— 模型從不經過網路。
+// 是 SenseVoice 還是 Zipformer 由膠水層裡打包的檔名判斷，匯入時記在 model.txt。
+const CUSTOM_DIR = 'https://local.invalid/custom-sensevoice/';
+VARIANTS.custom = { dir: CUSTOM_DIR, cache: 'sensevoice-custom-v1', model: null };
 const DATA_FILE = 'sherpa-onnx-wasm-main-vad-asr.data';
 const WASM_URL = SV_DIR + 'sherpa-onnx-wasm-main-vad-asr.wasm';
 const ASR_JS_URL = SV_DIR + 'sherpa-onnx-asr.js';
@@ -37,6 +42,21 @@ export function createSenseVoiceEngine(ctx) {
   let worker = null;
   let seq = 0;
   const pending = new Map();
+
+  function addCustomOption() {
+    if (el.senseVoiceVariant.querySelector('option[value="custom"]')) return;
+    // ponytail: 選項文字只在建立時依當下語言設定，切換語言不會跟著變；要變時再接進 app.js 的 i18n 清單
+    el.senseVoiceVariant.add(new Option(t().optSenseVoiceCustom, 'custom'));
+  }
+  // 只有這個瀏覽器匯入過自訂模型才顯示選項（iOS 不支援隱藏 <option>，所以用動態加入）。
+  // 上次選的是自訂要現在就讀：app 初始化時還沒有這個選項，會先把設定存回 standard
+  let wantCustom = false;
+  try { wantCustom = JSON.parse(localStorage.getItem('stt-pref') || '{}').senseVoiceVariant === 'custom'; } catch (error) { /* 設定壞了就用預設 */ }
+  caches.open(VARIANTS.custom.cache).then(c => c.match(CUSTOM_DIR + 'model.txt')).then(hit => {
+    if (!hit) return;
+    addCustomOption();
+    if (wantCustom) { el.senseVoiceVariant.value = 'custom'; el.senseVoiceVariant.dispatchEvent(new Event('change')); }
+  }).catch(() => {});
 
   function ensureWorker() {
     if (worker) return worker;
@@ -151,18 +171,24 @@ export function createSenseVoiceEngine(ctx) {
       try {
         let cache = null;
         try { cache = await caches.open(v.cache); } catch (error) { console.warn('Cache Storage unavailable:', error); }
+        let model = v.model;
+        if (variant === 'custom') {
+          const hit = cache && await cache.match(CUSTOM_DIR + 'model.txt');
+          if (!hit) throw new Error(t().customModelMissing);
+          model = await hit.text();
+        }
         const [asrJs, mainJs, wasm] = await Promise.all([ASR_JS_URL, v.dir + GLUE_FILE, WASM_URL].map(url => cachedBytes(cache, url)));
         glueUrls = [asrJs, mainJs].map(bytes => URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' })));
         const { buffer: packageData, fresh } = await fetchPackage(v, cache);
         el.senseVoiceStatus.textContent = loadingText();
         // wasm 直接交給 worker（Module.wasmBinary）；dir 只剩 locateFile 的後備用途
-        await request({ type: 'load', dir: SV_DIR, glueUrls, package: packageData, wasm, model: v.model }, [packageData, wasm]);
+        await request({ type: 'load', dir: SV_DIR, glueUrls, package: packageData, wasm, model }, [packageData, wasm]);
         // 第一次下載完才申請持久儲存：降低瀏覽器在空間吃緊或久未使用時清掉模型的機會
         // （Chrome 依使用情況自動決定、Firefox 會跳一次詢問、Safari 加到主畫面才較可靠）
         if (fresh) navigator.storage?.persist?.().catch(() => {});
         sv.loaded = true;
         sv.variant = variant;
-        el.senseVoiceStatus.textContent = `${t().loaded}（${variant === 'lite' ? t().senseVoiceLiteName : 'SenseVoice'}，WASM / CPU）`;
+        el.senseVoiceStatus.textContent = `${t().loaded}（${{ lite: t().senseVoiceLiteName, custom: t().senseVoiceCustomName }[variant] || 'SenseVoice'}，WASM / CPU）`;
         el.senseVoiceStatus.className = 'model-status success';
       } catch (error) {
         console.error('SenseVoice load failed:', error);
@@ -182,6 +208,37 @@ export function createSenseVoiceEngine(ctx) {
       }
     })();
     try { await sv.loadPromise; } finally { sv.loadPromise = null; }
+  }
+
+  // 匯入自訂模型：使用者選的 .data 與 .js 直接寫進模型快取（Blob 直接 put，不用整包讀進記憶體）
+  async function importFiles(files) {
+    const data = files.find(f => f.name.endsWith('.data'));
+    const glue = files.find(f => f.name.endsWith('.js'));
+    if (!data || !glue) { showToast(t().customModelPick); return; }
+    if (pipeline.isBusy()) { showToast(t().busyClear); return; }
+    const glueText = await glue.text();
+    const model = glueText.includes('zipformer-ctc.onnx') ? 'zipformer' : glueText.includes('sense-voice.onnx') ? 'sensevoice' : null;
+    if (!model) { showToast(t().customModelBad); return; }
+    try {
+      const cache = await caches.open(VARIANTS.custom.cache);
+      await cache.put(CUSTOM_DIR + DATA_FILE, new Response(data, { headers: { 'Content-Type': 'application/octet-stream' } }));
+      await cache.put(CUSTOM_DIR + GLUE_FILE, new Response(glueText, { headers: { 'Content-Type': 'text/javascript' } }));
+      await cache.put(CUSTOM_DIR + 'model.txt', new Response(model));
+    } catch (error) {
+      console.error('Importing the custom model failed:', error);
+      showToast(t().whistleCacheFailed);
+      return;
+    }
+    navigator.storage?.persist?.().catch(() => {});
+    if (sv.variant === 'custom') {                       // 舊的自訂模型還在記憶體：下次載入要換成新的
+      try { worker?.terminate(); } catch (e) { /* 已經死了 */ }
+      worker = null; pending.clear(); sv.loaded = false; sv.variant = null;
+    }
+    addCustomOption();
+    el.senseVoiceVariant.value = 'custom';
+    el.senseVoiceVariant.dispatchEvent(new Event('change'));
+    el.senseVoiceStatus.textContent = `${t().customModelImported}（${model === 'zipformer' ? 'Zipformer' : 'SenseVoice'}，${(data.size / 1048576).toFixed(0)} MB）`;
+    el.senseVoiceStatus.className = 'model-status success';
   }
 
   async function clearCache() {
@@ -212,5 +269,5 @@ export function createSenseVoiceEngine(ctx) {
     onInferenceError: error => showToast(t().senseVoiceFailed + (error.message || error)),
   });
 
-  return { ...pipeline, load, clearCache, isReady: () => sv.loaded && sv.variant === selected(), loadedVariant: () => sv.loaded && sv.variant };
+  return { ...pipeline, load, clearCache, importFiles, isReady: () => sv.loaded && sv.variant === selected(), loadedVariant: () => sv.loaded && sv.variant };
 }

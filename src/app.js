@@ -103,6 +103,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     whistleProgress: $('whistleProgress'), whistleBar: $('whistleProgressBar'),
     whistleStatus: $('whistleStatus'),
     senseVoiceConfig: $('senseVoiceConfig'), loadSenseVoice: $('loadSenseVoiceBtn'), clearSenseVoiceCache: $('clearSenseVoiceCacheBtn'),
+    importSenseVoice: $('importSenseVoiceBtn'), senseVoiceFile: $('senseVoiceFile'),
     senseVoiceProgress: $('senseVoiceProgress'), senseVoiceBar: $('senseVoiceProgressBar'), senseVoiceStatus: $('senseVoiceStatus'),
     senseVoiceVariant: $('senseVoiceVariant'),
     underdogConfig: $('underdogConfig'), underdogBase: $('underdogBaseUrl'), underdogVariant: $('underdogVariant'),
@@ -2704,6 +2705,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     el.loadUnderdog.textContent = d.loadModel;
     el.clearSherpaCache.textContent = d.sherpaClearCache;
     el.clearWhistleCache.textContent = el.clearSenseVoiceCache.textContent = d.whistleClearCache;
+    el.importSenseVoice.textContent = d.importSenseVoiceBtn;
     el.clearUnderdogCache.textContent = d.underdogClearCache;
     el.pipBtn.textContent = d.pipBtn;
     updateMossButton();
@@ -2906,6 +2908,12 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   el.clearWhistleCache.onclick = () => whistleEngine.clearCache();
   el.loadSenseVoice.onclick = () => senseVoiceEngine.load();
   el.clearSenseVoiceCache.onclick = () => senseVoiceEngine.clearCache();
+  el.importSenseVoice.onclick = () => el.senseVoiceFile.click();
+  el.senseVoiceFile.onchange = () => {
+    const files = [...el.senseVoiceFile.files];
+    el.senseVoiceFile.value = '';                       // 同一組檔案可以再選一次
+    if (files.length) void senseVoiceEngine.importFiles(files);
+  };
   el.loadUnderdog.onclick = () => underdogEngine.load();
   el.clearUnderdogCache.onclick = () => underdogEngine.clearCache();
   el.underdogBase.onchange = () => {
