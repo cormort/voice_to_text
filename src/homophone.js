@@ -29,6 +29,7 @@ const toneless = syl => syl.map(s => s.replace(TONES, '')).join(' ');
 // tsv：字或詞<TAB>讀音（音節空白分、多讀音 ; 分）<TAB>次數
 function buildIndex(tsv) {
   const chars = new Map();   // 字 → [讀音]
+  const looseChars = new Map();   // 字 → [去聲調讀音]（與 chars 同序；掃描時不必重複去聲調）
   const words = new Set();
   const exact = new Map();   // 讀音 → [詞]
   const loose = new Map();   // 去聲調讀音 → [詞]
@@ -41,10 +42,15 @@ function buildIndex(tsv) {
     const [w, rs, n] = line.split('\t');
     const count = +n || 0;
     total += count;
-    // 保護詞（讀音留空）：只認成詞、不當替換候選
-    if (!rs) { words.add(w); continue; }
+    // 保護詞（讀音留空）：只認成詞、不當替換候選。台／臺兩種寫法都認，避免逐字稿或公報寫法不同就失去保護
+    if (!rs) {
+      for (const v of new Set([w, w.replaceAll('台', '臺'), w.replaceAll('臺', '台')])) words.add(v);
+      continue;
+    }
     if (w.length === 1) {
-      chars.set(w, rs.split(';'));
+      const rsArr = rs.split(';');
+      chars.set(w, rsArr);
+      looseChars.set(w, rsArr.map(r => r.replace(TONES, '')));
       freq.set(w, count);
       continue;
     }
@@ -59,14 +65,15 @@ function buildIndex(tsv) {
       }
     }
   }
-  return { chars, words, exact, loose, freq, total };
+  return { chars, looseChars, words, exact, loose, freq, total };
 }
 
 function logp(idx, w) {
   return Math.log(((idx.freq.get(w) || 0) + 0.5) / idx.total);
 }
 
-// 一段字的所有讀音組合（多音字展開，最多 MAX_COMBOS 種）
+// 一段字的所有讀音組合（多音字展開，最多 MAX_COMBOS 種）。給近音候選（fuzzyCandidates）用；
+// 自動修正的熱路徑改成逐字接組合，不會走這裡。
 function readingsOf(idx, s) {
   let combos = [[]];
   for (const c of s) {
@@ -82,34 +89,74 @@ function readingsOf(idx, s) {
   return combos;
 }
 
+// 一個起點 i 往右掃到 i+MAX_WORD：讀音組合逐字接上去（最多 MAX_COMBOS 種），不必為每個長度
+// 重算整個片段。分數、候選順序（先 exact 後 loose）、同分時誰先寫入都跟原本一樣。
 function correctRun(idx, t, change) {
-  const chars = [...t];
-  const n = chars.length;
-  const best = new Array(n + 1).fill(null);
-  best[0] = { score: 0 };
+  const n = t.length;
+  const best = new Float64Array(n + 1).fill(-Infinity);
+  const from = new Int32Array(n + 1);
+  const chosen = new Array(n + 1);
+  const cands = new Map();   // 同一段內重用，省下每個片段一個 Map
+  best[0] = 0;
+
   for (let i = 0; i < n; i++) {
-    if (!best[i]) continue;
-    for (let j = i + 1; j <= Math.min(n, i + MAX_WORD); j++) {
-      const s = chars.slice(i, j).join('');
-      const opts = [];
-      if (j - i === 1) opts.push([logp(idx, s), s]);
-      else if (idx.words.has(s)) opts.push([logp(idx, s) + KEEP, s]);
-      else {
-        const cands = new Map();
-        for (const syl of readingsOf(idx, s)) {
-          for (const w of idx.exact.get(syl.join(' ')) || []) cands.set(w, 0);
-          for (const w of idx.loose.get(toneless(syl)) || []) if (!cands.has(w)) cands.set(w, -TONE);
+    const base = best[i];
+    if (base === -Infinity) continue;
+    // 單字：只能保留原字（同音單字替換太容易誤改）
+    {
+      const s = t[i];
+      const v = base + logp(idx, s);
+      if (v > best[i + 1]) { best[i + 1] = v; from[i + 1] = i; chosen[i + 1] = s; }
+    }
+    // i..j-1 的讀音組合；遇到字典沒收的字就整段不再產生替換候選
+    let keys = null;
+    let looseKeys = null;
+    const first = idx.chars.get(t[i]);
+    if (first) { keys = first; looseKeys = idx.looseChars.get(t[i]); }
+    for (let j = i + 2, end = Math.min(n, i + MAX_WORD); j <= end; j++) {
+      const s = t.slice(i, j);
+      if (keys) {
+        const rs = idx.chars.get(t[j - 1]);
+        if (rs) {
+          const ls = idx.looseChars.get(t[j - 1]);
+          const next = [];
+          const nextLoose = [];
+          outer: for (let q = 0; q < keys.length; q++) {
+            for (let r = 0; r < rs.length; r++) {
+              if (next.length >= MAX_COMBOS) break outer;
+              next.push(`${keys[q]} ${rs[r]}`);
+              nextLoose.push(`${looseKeys[q]} ${ls[r]}`);
+            }
+          }
+          keys = next;
+          looseKeys = nextLoose;
+        } else {
+          keys = looseKeys = null;
         }
-        for (const [w, pen] of cands) opts.push([logp(idx, w) + pen - change, w]);
       }
-      for (const [score, w] of opts) {
-        const v = best[i].score + score;
-        if (!best[j] || v > best[j].score) best[j] = { score: v, from: i, w };
+      // 字典詞（含保護詞）整段保留；是詞的片段不產生替換候選
+      if (idx.words.has(s)) {
+        const v = base + logp(idx, s) + KEEP;
+        if (v > best[j]) { best[j] = v; from[j] = i; chosen[j] = s; }
+        continue;
+      }
+      if (!keys) continue;
+      cands.clear();
+      for (let q = 0; q < keys.length; q++) {
+        const exact = idx.exact.get(keys[q]);
+        if (exact) for (const w of exact) cands.set(w, 0);
+        const loose = idx.loose.get(looseKeys[q]);
+        if (loose) for (const w of loose) if (!cands.has(w)) cands.set(w, -TONE);
+      }
+      for (const [w, penalty] of cands) {
+        const v = base + logp(idx, w) + penalty - change;
+        if (v > best[j]) { best[j] = v; from[j] = i; chosen[j] = w; }
       }
     }
   }
+
   const out = [];
-  for (let j = n; j > 0; j = best[j].from) out.push(best[j].w);
+  for (let j = n; j > 0; j = from[j]) out.push(chosen[j]);
   return out.reverse().join('');
 }
 

@@ -23,7 +23,10 @@ const fixes = [
   ['這是主決意的部分', '這是主決議的部分'],
   ['主絕議', '主決議'],
 ];
-for (const [wrong, right] of fixes) assert.strictEqual(correctHomophones(idx, wrong), right);
+for (const [wrong, right] of fixes) {
+  assert.strictEqual(correctHomophones(idx, wrong), right);
+  assert.strictEqual(correctHomophones(idx, right), right, `修正後不應再被改：${right}`);
+}
 
 // 正確句子不能被改壞：前幾條是 CHANGE 罰分調低時實際被誤改的（轉寫→撰寫、一鍵→一件…），
 // 臺北是 McBopomofo 只收「台北」造成的誤改
@@ -41,7 +44,18 @@ for (const s of gazette) {
   assert.strictEqual(correctHomophones(idx, s), s, `不該改：${s}`);
 }
 
+// 保護詞的台／臺寫法：公報多寫「臺」、逐字稿與部分語料寫「台」，兩種都要保護。
+// 「載台」是保護詞（公報寫「載臺」），沒對到就會在檢誤頁的「可能」層（change 4）被標成「在台」。
+assert.strictEqual(correctHomophones(idx, '載台', 4), '載台');
+assert.strictEqual(correctHomophones(idx, '彈藥為主，載台為輔', 4), '彈藥為主，載台為輔');
+// 用最小字典確認機制：保護詞存成台寫法時，臺寫法也要認得
+const tiny = buildIndex([
+  '臺\tㄊㄞˊ\t100', '美\tㄇㄟˇ\t100', '太\tㄊㄞˋ\t100',
+  '太美\tㄊㄞˋ ㄇㄟˇ\t100000', '台美\t\t0',
+].join('\n'));
+assert.strictEqual(correctHomophones(tiny, '臺美'), '臺美', '保護詞的臺／台寫法要互通');
+
 // 沒載字典時原樣回傳
 assert.strictEqual(correctHomophones(null, '多雲到情'), '多雲到情');
 
-console.log(`homophone: ${fixes.length + clean.length + gazette.length + 1} checks passed`);
+console.log(`homophone: ${fixes.length * 2 + clean.length + gazette.length + 4} checks passed`);
