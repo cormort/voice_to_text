@@ -1,0 +1,48 @@
+// 文字檢誤（src/proofread.js）：標示建議而不自動換；全部接受要等於網站的自動修正
+// 跑法：node test_proofread.js
+const assert = require('assert');
+const fs = require('fs');
+
+const { findSuggestions, joinPieces, candidates, contextWord } = require('./src/proofread.js');
+const { parseRules, applyRules } = require('./src/replace.js');
+const { buildIndex, correctHomophones } = require('./src/homophone.js');
+const rules = parseRules(fs.readFileSync('./dict/replacements.txt', 'utf8'));
+const idx = buildIndex(fs.readFileSync('./dict/homophones.tsv', 'utf8'));
+
+const sugg = ps => ps.filter(p => p.text == null).map(p => `${p.kind}:${p.from}→${p.to}`);
+const acceptAll = ps => ps.map(p => p.text ?? p.to).join('');
+
+const s = '張景生說，多名立委執巡財政部長。';
+const ps = findSuggestions(s, rules, idx);
+assert.deepStrictEqual(sugg(ps), ['replace:張景生→張景森', 'homophone:執巡→質詢']);
+assert.strictEqual(joinPieces(ps), s, '全部略過＝原文');
+assert.strictEqual(acceptAll(ps), correctHomophones(idx, applyRules(rules, s)), '全部接受＝網站自動修正');
+
+// 「可能」層：網站不會改的（天器）另外標成 maybe；關掉時不標；正確句子不標
+assert.deepStrictEqual(sugg(findSuggestions('今天的天器很好', rules, idx)), []);
+assert.deepStrictEqual(sugg(findSuggestions('今天的天器很好', rules, idx, true)), ['maybe:器→氣']);
+assert.deepStrictEqual(sugg(findSuggestions(s, rules, idx, true)).slice(0, 2), ['replace:張景生→張景森', 'homophone:執巡→質詢']);
+assert.deepStrictEqual(sugg(findSuggestions('今天天氣很好，我們去公園散步。', rules, idx, true)), []);
+
+// 英數規則保留原文大小寫當 from
+assert.deepStrictEqual(sugg(findSuggestions('所謂的Black Will呢', rules, null)), ['replace:Black Will→Blackwell']);
+// 正確文字不標
+assert.deepStrictEqual(sugg(findSuggestions('今天天氣很好，我們去公園散步。', rules, idx)), []);
+assert.deepStrictEqual(findSuggestions('', rules, idx), []);
+
+// 候選字：修正器挑的排第一，其餘同音（不計聲調）依詞頻；不含原字
+assert.deepStrictEqual(candidates(idx, '執巡', '質詢'), ['質詢', '職訓']);
+const one = candidates(idx, '情', '晴');
+assert.strictEqual(one[0], '晴');
+assert.ok(one.includes('請') && !one.includes('情') && one.length <= 6);
+// 任選字（沒有首選）：同聲調加權、罕用字（詞頻 0：拫、鞎）不列
+assert.deepStrictEqual(candidates(idx, '很', null), ['狠', '恨', '痕']);
+// 前後文：能組成詞的候選優先；原字已成詞時 contextWord 給出那個詞（介面提示「很好」已是詞）
+assert.strictEqual(candidates(idx, '巡', null, 6, '立委質', '財政')[0], '詢');
+assert.strictEqual(candidates(idx, '執', null, 6, '立委', '詢財')[0], '質');
+assert.strictEqual(candidates(idx, '器', null, 6, '天', '很好')[0], '氣');
+assert.strictEqual(contextWord(idx, '很', '天氣', '好，'), '很好');
+assert.strictEqual(contextWord(idx, '狠', '天氣', '好，'), '');
+assert.deepStrictEqual(candidates(idx, 'Ｘ', 'Y'), ['Y'], '沒讀音的字只給原建議');
+
+console.log('test_proofread ok');

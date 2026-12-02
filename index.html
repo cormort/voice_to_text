@@ -110,6 +110,9 @@
       flex: none; padding: 7px 14px; border: 1px solid var(--border); border-radius: 999px;
       background: var(--surface); cursor: pointer; font-size: 13px; font-weight: 650;
     }
+    a.appbar-btn { color: inherit; text-decoration: none }
+    /* 手機上只留 ✎，標題才不會被擠到 0 寬；文字仍給螢幕閱讀器 */
+    @media (max-width: 599px) { #proofreadLink { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
     .appbar-btn:hover, #uiLangToggle:hover { border-color: var(--accent) }
     .appbar-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-weak); color: var(--accent) }
     @media (max-width: 1099px) { #focusToggleBtn { display: none } }
@@ -411,6 +414,7 @@
   <header class="appbar">
     <div class="brand"><img src="icon-192.png" alt=""><h1 id="mainTitle">多國語言即時逐字稿工具</h1></div>
     <div class="appbar-actions">
+      <a class="appbar-btn" href="proofread.html"><span aria-hidden="true">✎ </span><span id="proofreadLink">文字檢誤</span></a>
       <button class="appbar-btn" id="focusToggleBtn" type="button" aria-pressed="false">專注模式</button>
       <button class="appbar-btn" id="themeToggleBtn" type="button">☾ 深色</button>
       <button id="uiLangToggle" type="button">Switch to English</button>
@@ -452,6 +456,7 @@
         <div class="meter" aria-label="麥克風音量"><div id="volumeLevel"></div></div>
         <button class="action" id="copyBtn" type="button" disabled>複製內容</button>
         <button class="action" id="exportBtn" type="button" disabled>輸出逐字稿</button>
+        <button class="action" id="proofreadBtn" type="button" disabled>送去檢誤</button>
         <button class="action" id="clearBtn" type="button">清空</button>
       </section>
     </main>

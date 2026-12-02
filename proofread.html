@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'">
+  <title>文字檢誤 — 語音轉文字</title>
+  <link rel="icon" href="icon-192.png">
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 52rem; margin: 0 auto; padding: 1rem; line-height: 1.7; }
+    textarea, #view { box-sizing: border-box; width: 100%; min-height: 50vh; padding: .75rem; font: inherit; font-size: 1.05rem;
+      border: 1px solid #8886; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .75rem 0; }
+    #status { color: #888; font-size: .9rem; }
+    .err { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+      text-decoration: underline wavy; text-decoration-skip-ink: none; text-underline-offset: 4px; }
+    .err.replace { text-decoration-color: #d33; }
+    .err.homophone { text-decoration-color: #28f; }
+    .err.maybe { text-decoration: underline dotted #888; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+    #pop { position: absolute; background: Canvas; border: 1px solid #8888; border-radius: 6px; padding: .4rem;
+      box-shadow: 0 4px 16px #0003; width: max-content; max-width: 90vw; box-sizing: border-box; display: flex; gap: .4rem; align-items: center; }
+    #pop[hidden] { display: none; }
+    #popKind { font-size: .8rem; color: #888; }
+    #popCands { display: flex; flex-wrap: wrap; gap: .25rem; }
+    #popCands .best { font-weight: bold; }
+    .legend span { margin-right: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>文字檢誤</h1>
+  <p>貼上逐字稿，用跟<a href="./">語音轉文字</a>相同的修正字典找出可能的錯字，逐條決定要不要改。文字只在你的瀏覽器處理。</p>
+  <p class="legend"><span class="err replace">紅線</span>字典規則（人工審過）<span class="err homophone">藍線</span>同音字（較不確定）<span class="err maybe">灰虛線</span>可能是同音字（常誤標，不算進全部接受）</p>
+  <div class="bar">
+    <button id="check" disabled>檢查</button>
+    <label><input id="maybe" type="checkbox" checked> 多找可能的錯字</label>
+    <button id="edit" hidden>回到編輯</button>
+    <button id="acceptAll" disabled>全部接受</button>
+    <button id="copy">複製</button>
+    <button id="download">下載 .txt</button>
+    <label>匯入 <input id="file" type="file" accept=".txt,.srt,.vtt,text/plain"></label>
+    <span id="status" role="status"></span>
+  </div>
+  <textarea id="input" aria-label="要檢查的文字" placeholder="在這裡貼上文字…"></textarea>
+  <div id="view" hidden aria-label="檢查結果"></div>
+  <div id="pop" hidden role="dialog" aria-label="修正建議">
+    <span id="popKind"></span>
+    <span id="popCands" role="group" aria-label="候選字"></span>
+    <button id="popIgnore">略過</button>
+  </div>
+  <script type="module" src="src/proofread.js"></script>
+</body>
+</html>

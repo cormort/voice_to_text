@@ -78,7 +78,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     pageTitle: $('pageTitle'), title: $('mainTitle'), engine: $('engineSelector'), lang: $('languageSelector'),
     languageField: $('languageField'), engineCards: $('engineCards'), quickstart: $('quickstartText'),
     langNote: $('langNote'),
-    control: $('controlBtn'), copy: $('copyBtn'), export: $('exportBtn'), clear: $('clearBtn'),
+    control: $('controlBtn'), copy: $('copyBtn'), export: $('exportBtn'), proofread: $('proofreadBtn'), clear: $('clearBtn'),
     placeholder: $('placeholderText'), final: $('finalText'), interim: $('interimText'),
     container: $('transcriptContainer'), volume: $('volumeLevel'), notice: $('privacyNotice'),
     announcer: $('a11yAnnouncer'),
@@ -516,6 +516,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     const hasContent = effectiveSegmentCount() > 0;
     el.copy.disabled = !hasContent;
     el.export.disabled = !hasContent;
+    el.proofread.disabled = !hasContent;
 
     // 只在接近底部時才自動捲動，避免打斷閱讀舊內容
     if (stickToBottom && !scrollQueued) {
@@ -2691,11 +2692,13 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     el.title.textContent = d.title;
     el.toggle.textContent = d.toggleBtn;
     el.jumpBottom.textContent = d.jumpBottom;
+    $('proofreadLink').textContent = d.proofreadLink;
     applyFocusMode(focusMode);
     syncThemeLabel();
     el.placeholder.textContent = d.placeholder;
     el.copy.textContent = d.copy;
     el.export.textContent = d.export;
+    el.proofread.textContent = d.proofread;
     el.clear.textContent = d.clear;
     el.loadVosk.textContent = el.loadSherpa.textContent = el.loadWhisper.textContent = el.loadWhistle.textContent = el.loadSenseVoice.textContent = d.loadModel;
     el.loadUnderdog.textContent = d.loadModel;
@@ -3071,6 +3074,14 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       console.error('Clipboard write failed:', error);
       showToast(t().copyFailed);
     }
+  };
+
+  // 逐字稿交給文字檢誤頁（新分頁）：經 localStorage 傳，檢誤頁讀到就刪掉並自動檢查
+  el.proofread.onclick = () => {
+    const transcriptText = getEffectiveTranscriptText('\n');
+    if (!transcriptText) return showToast(t().nothingToCopy);
+    localStorage.setItem('proofread-input', transcriptText);
+    window.open('proofread.html', '_blank');
   };
 
   el.export.onclick = () => {
