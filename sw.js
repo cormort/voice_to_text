@@ -1,5 +1,6 @@
 'use strict';
 
+// v57：文字檢誤頁 proofread.html 可疑字詞改為底色高亮並兼顧淺／深色模式。
 // v56：SenseVoice 可「匯入模型檔」（自訂模型只存在本機快取，不經網路）；index.html、app.js、i18n.js、engines/sensevoice.js 有變。
 // v55：dict/extra-words.txt 擴充台灣詞彙、基金、法規、會計詞；dict/keep-words.txt 加入法規、預算書、選舉公報產生的保護詞（3,962 個），重建 dict/homophones.tsv。
 // v54：dict/extra-words.txt 加「主決議」「減列」，重建 dict/homophones.tsv。
@@ -42,7 +43,7 @@
 // 而瀏覽器只會比對 sw.js 本身的位元來決定要不要更新 SW —— 只改 worker 不改 sw.js 的話，
 // install 不會重跑、cache.addAll 不會重抓，既有使用者會永遠拿到舊 worker。
 // 升版名同時讓 activate 的清快取邏輯把舊 shell 砍掉。
-const CACHE = 'stt-shell-v56';
+const CACHE = 'stt-shell-v57';
 // 只清「自己的」外殼快取版本。transformers-cache（Whisper 模型）與
 // sherpa-onnx-model-v1（sherpa 的 .data）是模型快取，砍掉會讓使用者重新下載數百 MB，
 // 所以用前綴比對而不是「除了 CACHE 以外全刪」。
