@@ -5,7 +5,7 @@ export const T = {
     zh: {
       pageTitle: '多國語言即時逐字稿工具', title: '多國語言即時逐字稿工具',
       toggleBtn: 'Switch to English',
-      jumpBottom: '↓ 回到最新', focusEnter: '專注模式', focusExit: '顯示設定',
+      jumpBottom: '↓ 回到最新', focusEnter: '專注模式', proofreadLink: '文字檢誤', focusExit: '顯示設定',
       themeDark: '☾ 深色', themeLight: '☀ 淺色',
       engineLabel: '引擎：', langLabel: '辨識語言：',
       optWebspeech: 'Web Speech API（雲端）', optVosk: 'Vosk（本機離線）',
@@ -192,7 +192,7 @@ export const T = {
     en: {
       pageTitle: 'Multilingual Real-time Transcription', title: 'Multilingual Real-time Transcription',
       toggleBtn: '切換至中文',
-      jumpBottom: '↓ Latest', focusEnter: 'Focus', focusExit: 'Show settings',
+      jumpBottom: '↓ Latest', focusEnter: 'Focus', proofreadLink: 'Proofread', focusExit: 'Show settings',
       themeDark: '☾ Dark', themeLight: '☀ Light',
       engineLabel: 'Engine:', langLabel: 'Language:',
       optWebspeech: 'Web Speech API (cloud)', optVosk: 'Vosk (local, offline)',

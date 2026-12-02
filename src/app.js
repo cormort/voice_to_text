@@ -2691,6 +2691,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     el.title.textContent = d.title;
     el.toggle.textContent = d.toggleBtn;
     el.jumpBottom.textContent = d.jumpBottom;
+    $('proofreadLink').textContent = d.proofreadLink;
     applyFocusMode(focusMode);
     syncThemeLabel();
     el.placeholder.textContent = d.placeholder;
