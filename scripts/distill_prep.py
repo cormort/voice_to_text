@@ -73,14 +73,18 @@ def label(a):
     if not todo:
         return print('全部標完', len(done))
     asr = BlackBearASR.from_pretrained(a.model, **({'decoder': 'mlx'} if a.mlx else {}))
-    with open(a.labels, 'a', encoding='utf-8') as out:
-        for n, r in enumerate(todo, 1):
-            text = asr.transcribe(r['source'])
-            out.write(json.dumps({**r, 'text': text if isinstance(text, str) else str(text)}, ensure_ascii=False) + '\n')
-            if n % 50 == 0:
-                out.flush(); print(f'  {len(done) + n}/{len(rows)}', flush=True)
-                if a.mlx:                                            # MLX／MPS 快取會越積越多（見 eval_blackbear.py）
-                    import mlx.core as mx; torch.mps.empty_cache(); mx.clear_cache()
+    batch = []
+    for n, r in enumerate(todo, 1):
+        text = asr.transcribe(r['source'])
+        batch.append(json.dumps({**r, 'text': text if isinstance(text, str) else str(text)}, ensure_ascii=False) + '\n')
+        if n % 50 == 0 or n == len(todo):
+            # 每批開檔、寫入、關檔：Colab 的 Drive 掛載要關檔才會同步，一直開著的話整步做完前在 Drive 上看不到進度
+            with open(a.labels, 'a', encoding='utf-8') as out:
+                out.writelines(batch)
+            batch = []
+            print(f'  {len(done) + n}/{len(rows)}', flush=True)
+            if a.mlx:                                                # MLX／MPS 快取會越積越多（見 eval_blackbear.py）
+                import mlx.core as mx; torch.mps.empty_cache(); mx.clear_cache()
     print('本次標了', len(todo))
 
 
