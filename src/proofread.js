@@ -52,19 +52,41 @@ function findSuggestions(text, rules, idx) {
 
 const joinPieces = pieces => pieces.map(p => p.text ?? p.from).join('');
 
-export { findSuggestions, joinPieces };
+// 候選字：跟 s 讀音相同（不計聲調）的字或詞，詞頻高的在前；修正器挑的 first 排第一。
+// ponytail: 單字要掃整張字表（約 1.5 萬字），只在點開建議時算一次，不必另建索引
+const TONES = /[ˊˇˋ˙]/g;
+function candidates(idx, s, first, limit = 6) {
+  const chars = [...s];
+  let keys = [''];
+  for (const c of chars) {
+    const rs = idx.chars.get(c);
+    if (!rs) return first ? [first] : [];
+    keys = keys.flatMap(k => rs.map(r => (k ? `${k} ` : '') + r.replace(TONES, ''))).slice(0, 32);
+  }
+  const found = new Set();
+  if (chars.length === 1) {
+    for (const [c, rs] of idx.chars) if (rs.some(r => keys.includes(r.replace(TONES, '')))) found.add(c);
+  } else for (const k of keys) for (const w of idx.loose.get(k) || []) found.add(w);
+  found.delete(s);
+  found.delete(first);
+  const rest = [...found].sort((a, b) => (idx.freq.get(b) || 0) - (idx.freq.get(a) || 0));
+  return (first ? [first, ...rest] : rest).slice(0, limit);
+}
+
+export { findSuggestions, joinPieces, candidates };
 
 if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
   const input = $('input'), view = $('view'), status = $('status'), pop = $('pop');
   let pieces = [];
   let current = -1;
+  let dict = null;
 
   const text = url => fetch(url).then(r => { if (!r.ok) throw new Error(`${url} HTTP ${r.status}`); return r.text(); });
   const ready = Promise.all([text('dict/homophones.tsv'), text('dict/replacements.txt')])
     .then(([tsv, rules]) => ({ idx: buildIndex(tsv), rules: parseRules(rules) }));
   status.textContent = '載入字典中…';
-  ready.then(() => { status.textContent = '字典已載入'; $('check').disabled = false; },
+  ready.then(d => { dict = d; status.textContent = '字典已載入'; $('check').disabled = false; },
     e => { status.textContent = `字典載入失敗：${e.message}`; });
 
   function render() {
@@ -89,17 +111,24 @@ if (typeof document !== 'undefined') {
     current = i;
     const p = pieces[i];
     $('popKind').textContent = p.kind === 'replace' ? '字典規則' : '同音字';
-    $('popAccept').textContent = p.to;
+    const opts = p.kind === 'homophone' ? candidates(dict.idx, p.from, p.to) : [p.to];
+    $('popCands').replaceChildren(...opts.map((w, k) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = w;
+      if (!k) b.className = 'best';
+      b.onclick = () => resolve(i, w);
+      return b;
+    }));
     const r = anchor.getBoundingClientRect();
-    pop.style.left = `${r.left + scrollX}px`;
     pop.style.top = `${r.bottom + scrollY + 4}px`;
     pop.hidden = false;
-    $('popAccept').focus();
+    pop.style.left = `${Math.max(4, Math.min(r.left, innerWidth - pop.offsetWidth - 4)) + scrollX}px`;
+    $('popCands').firstChild.focus();
   }
 
-  function resolve(i, accept) {
-    const p = pieces[i];
-    pieces[i] = { text: accept ? p.to : p.from };
+  function resolve(i, value) {
+    pieces[i] = { text: value };
     render();
     view.querySelector('.err')?.focus();
   }
@@ -115,8 +144,7 @@ if (typeof document !== 'undefined') {
     input.hidden = false; view.hidden = true; $('edit').hidden = true; $('check').hidden = false; pop.hidden = true;
     status.textContent = '';
   };
-  $('popAccept').onclick = () => resolve(current, true);
-  $('popIgnore').onclick = () => resolve(current, false);
+  $('popIgnore').onclick = () => resolve(current, pieces[current].from);
   $('acceptAll').onclick = () => { pieces = pieces.map(p => ({ text: p.text ?? p.to })); render(); };
   document.addEventListener('keydown', e => { if (e.key === 'Escape') pop.hidden = true; });
   document.addEventListener('click', e => { if (!pop.contains(e.target) && !e.target.closest('.err')) pop.hidden = true; });

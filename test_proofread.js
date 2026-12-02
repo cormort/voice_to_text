@@ -3,7 +3,7 @@
 const assert = require('assert');
 const fs = require('fs');
 
-const { findSuggestions, joinPieces } = require('./src/proofread.js');
+const { findSuggestions, joinPieces, candidates } = require('./src/proofread.js');
 const { parseRules, applyRules } = require('./src/replace.js');
 const { buildIndex, correctHomophones } = require('./src/homophone.js');
 const rules = parseRules(fs.readFileSync('./dict/replacements.txt', 'utf8'));
@@ -23,5 +23,12 @@ assert.deepStrictEqual(sugg(findSuggestions('所謂的Black Will呢', rules, nul
 // 正確文字不標
 assert.deepStrictEqual(sugg(findSuggestions('今天天氣很好，我們去公園散步。', rules, idx)), []);
 assert.deepStrictEqual(findSuggestions('', rules, idx), []);
+
+// 候選字：修正器挑的排第一，其餘同音（不計聲調）依詞頻；不含原字
+assert.deepStrictEqual(candidates(idx, '執巡', '質詢'), ['質詢', '職訓']);
+const one = candidates(idx, '情', '晴');
+assert.strictEqual(one[0], '晴');
+assert.ok(one.includes('請') && !one.includes('情') && one.length <= 6);
+assert.deepStrictEqual(candidates(idx, 'Ｘ', 'Y'), ['Y'], '沒讀音的字只給原建議');
 
 console.log('test_proofread ok');

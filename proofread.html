@@ -18,10 +18,11 @@
     .err.replace { text-decoration-color: #d33; }
     .err.homophone { text-decoration-color: #28f; }
     #pop { position: absolute; background: Canvas; border: 1px solid #8888; border-radius: 6px; padding: .4rem;
-      box-shadow: 0 4px 16px #0003; display: flex; gap: .4rem; align-items: center; }
+      box-shadow: 0 4px 16px #0003; width: max-content; max-width: 90vw; box-sizing: border-box; display: flex; gap: .4rem; align-items: center; }
     #pop[hidden] { display: none; }
     #popKind { font-size: .8rem; color: #888; }
-    #popAccept { font-weight: bold; }
+    #popCands { display: flex; flex-wrap: wrap; gap: .25rem; }
+    #popCands .best { font-weight: bold; }
     .legend span { margin-right: 1rem; }
   </style>
 </head>
@@ -42,7 +43,7 @@
   <div id="view" hidden aria-label="檢查結果"></div>
   <div id="pop" hidden role="dialog" aria-label="修正建議">
     <span id="popKind"></span>
-    <button id="popAccept"></button>
+    <span id="popCands" role="group" aria-label="候選字"></span>
     <button id="popIgnore">略過</button>
   </div>
   <script type="module" src="src/proofread.js"></script>
