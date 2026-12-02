@@ -155,7 +155,7 @@ if (typeof document !== 'undefined') {
       return b;
     }));
     const left = pieces.filter(p => p.text == null).length;
-    status.textContent = `${left ? `${left} 個可能的錯字（點底線的字查看建議）` : '沒有待處理的建議'}；選取任何 1–4 個中文字可看同音候選字`;
+    status.textContent = `${left ? `${left} 個可能的錯字（點標色字詞查看建議）` : '沒有待處理的建議'}；選取任何 1–4 個中文字可看同音候選字`;
     $('acceptAll').disabled = !pieces.some(p => p.kind === 'replace' || p.kind === 'homophone');
   }
 

@@ -13,24 +13,26 @@
       border: 1px solid #8886; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .75rem 0; }
     #status { color: #767676; color: light-dark(#666, #aaa); font-size: .9rem; }
-    .err { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
-      text-decoration: underline wavy; text-decoration-skip-ink: none; text-underline-offset: 4px; }
-    .err.replace { text-decoration-color: #d33; }
-    .err.homophone { text-decoration-color: #28f; }
-    .err.maybe { text-decoration: underline dotted #888; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+    .err { font: inherit; color: inherit; background: none; border: 0; padding: .05em .18em; margin: 0 .04em; border-radius: 4px; cursor: pointer; }
+    .err:hover { filter: brightness(.94); }
+    .err:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+    .err.replace { background: rgba(225, 60, 60, .22); background: light-dark(#ffd6d6, rgba(235, 80, 80, .35)); }
+    .err.homophone { background: rgba(40, 136, 255, .20); background: light-dark(#d8ebff, rgba(60, 150, 255, .34)); }
+    .err.maybe { background: rgba(136, 136, 136, .18); background: light-dark(#e9e9ec, rgba(165, 165, 175, .28)); }
     #pop { position: absolute; background: Canvas; border: 1px solid #8888; border-radius: 6px; padding: .4rem;
       box-shadow: 0 4px 16px #0003; width: max-content; max-width: 90vw; box-sizing: border-box; display: flex; gap: .4rem; align-items: center; }
     #pop[hidden] { display: none; }
     #popKind { font-size: .8rem; color: #767676; color: light-dark(#666, #aaa); }
     #popCands { display: flex; flex-wrap: wrap; gap: .25rem; }
     #popCands .best { font-weight: bold; }
-    .legend span { margin-right: 1rem; }
+    .legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+    .legend .err { margin-right: .3rem; cursor: default; }
   </style>
 </head>
 <body>
   <h1>文字檢誤</h1>
   <p>貼上逐字稿，用跟<a href="./">語音轉文字</a>相同的修正字典找出可能的錯字，逐條決定要不要改。文字只在你的瀏覽器處理。</p>
-  <p class="legend"><span class="err replace">紅線</span>字典規則（人工審過）<span class="err homophone">藍線</span>同音字（較不確定）<span class="err maybe">灰虛線</span>可能是同音字（常誤標，不算進全部接受）</p>
+  <p class="legend"><span><span class="err replace">紅底</span>字典規則（人工審過）</span><span><span class="err homophone">藍底</span>同音字（較不確定）</span><span><span class="err maybe">灰底</span>可能是同音字（常誤標，不算進全部接受）</span></p>
   <div class="bar">
     <button id="check" disabled>檢查</button>
     <label><input id="maybe" type="checkbox" checked> 多找可能的錯字</label>
