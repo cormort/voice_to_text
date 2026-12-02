@@ -4,11 +4,12 @@
 
 ## 結論
 
-- **不建議導入 `Xenova/macbert4csc-base-chinese`（`int8` WASM，約 103 MB）。**
-- 實測在 `eval/asr-noisy.json` 上，**MacBERT-CSC 在所有信心閥值下都沒有帶來正向改善**（`margin ≥ 0` 甚至全數退步，`margin ≥ 2 / 4` 為 0 改善），與現有字典串接後也比單用字典退步。
-- 誤改率過高：因為底層是**簡體中文語料訓練**且**沒有讀音約束**，在正確台灣句子上誤改率達 **1.0%–9.0%**、立法院公報誤改率達 **1.5%–22.0%**（會把台灣術語與人名改壞，例如 `音檔→影檔`、`逐段重試→逐斷重試`、`余宗學→餘宗學`、`林委員國成→林委員申成`）。
-- 資源與延遲落差顯著：模型大小是現有字典（5.4 MB）的 **19 倍**、8 執行緒實測下載耗時 **241.63 秒**、單句推論平均 **60 ms**（約為字典的 **120 倍以上**）。
-- **建議路線**：維持現有輕量字典（[dict/replacements.txt](../dict/replacements.txt) + [dict/homophones.tsv](../dict/homophones.tsv)）＋ [proofread.html](../proofread.html) 底色檢誤為主力；若要補強語意層，優先選擇 **1) 台灣近音模糊候選／解碼熱詞**、**2) 桌機端漸進增強 Chrome 內建 `LanguageModel` diff 檢誤**。
+- **不建議導入 `Xenova/macbert4csc-base-chinese`（`int8` WASM，約 103 MB）**（簡體語料且無讀音約束，在 `eval/asr-noisy.json` 全閥值無正向改善，誤改率達 1.0%–22.0%）。
+- **「未訓練台灣繁中 Masked-LM ＋ 現有同音字鎖（`dict/homophones.tsv`）」表現顯著成立**：
+  - **`ckiplab/bert-base-chinese`（未訓練、409 MB FP32／int8 約 103 MB）＋ `CHANGE=4` 鎖**在雙重 0 誤改門檻（`m*=15.65`）下，就把 `sensevoice` 修到 **-4**（64→60）、`whisper_base_single` **-9**、`whisper_base_live` **-7**，優於網站現有 0 誤改字典（`-3 / -8 / -7`）。
+  - 放進檢誤頁時，`bert-base`＋`CHANGE=2` 在 `m=6` 可把公報誤標降到 **1.30 處／千字**（不到現有 `maybe` 層 `2.92` 的一半）且 `whisper` 修正量翻倍至 **-16**；`m=10` 誤標只剩 **0.16 處／千字**（`clean=1/1550`）且 `sensevoice` 維持 **-4**。
+  - **`ckiplab/bert-tiny-chinese`（46 MB FP32／int8 約 12 MB）** 在未訓練狀態下 `m*` 達 21.8–22.1（0 誤改時 `sensevoice=0`），無法直接取代現有字典；若要兼具 `tiny` 體積與 `base` 穩定度，需對 `bert-tiny` 做專門微調。
+- **建議路線**：維持現有輕量字典（[dict/replacements.txt](../dict/replacements.txt) + [dict/homophones.tsv](../dict/homophones.tsv)）＋ [proofread.html](../proofread.html) 底色檢誤為主力；檢誤頁可選載入 `ckiplab/bert-base-chinese`（`int8` ~103 MB，先不進主畫面）取代或補強同音字排序。
 
 ---
 
@@ -75,7 +76,69 @@
 
 ---
 
-## 3. 其他語意強化方案比較
+## 3. 未訓練台灣繁中 Masked-LM（`ckiplab`）＋ 同音字鎖實測
+
+依前述兩項前提調整架構：改用台灣繁體中文預訓練 Masked-LM（`ckiplab/bert-tiny-chinese` 與 `ckiplab/bert-base-chinese`），**共用現有字典的同音字鎖（`dict/homophones.tsv` + `keep-words.txt` + `candidates()` 候選集合）**，僅將可疑片段遮罩（`[MASK]`）並用模型對數機率差（`logP(cand) - logP(orig) >= m`）取代原本的詞頻／聲調排序。
+
+- **評估資料（全量對標 `scripts/eval_dict.js`）**：
+  - `eval/asr-noisy.json`（含 `whisper_base_live`、`whisper_base_single`、`sensevoice`）。
+  - `eval/clean-zh.txt` + reference 子句共 **1,550 句**正確文字。
+  - `eval/gazette/*.txt` 全部 **24,014 行**立法院公報（共 **1,329,318 個中文字 = 1,329.32 千字**）。
+- **計算環境**：Apple M4 MPS（`torch 2.15.0`），以 `CHANGE=4 / 2 / 0` 產生候選集合並掃描信心門檻 `m`。
+
+### 3.1 網站基準（純字典各 `CHANGE` 門檻）
+
+| 設定 | `clean-zh` 誤改 | 公報誤標（處／千字） | `whisper_base_live` | `whisper_base_single` | `sensevoice` |
+|---|---:|---:|---:|---:|---:|
+| **網站自動修正（`CHANGE=7`）** | **0 / 1550** | **0.00**（0 處） | **-7**（390→383） | **-8**（185→177） | **-3**（64→61） |
+| **檢誤頁 `maybe` 層（`CHANGE=4`）** | 11 / 1550 | **2.92**（3,875 處） | -9（390→381） | -11（185→174） | -5（64→59） |
+| `CHANGE=2`（純字典） | 43 / 1550 | 6.13（8,151 處） | -16（390→374） | -12（185→173） | -4（64→60） |
+| `CHANGE=0`（純字典） | 103 / 1550 | 11.31（15,031 處） | -16（390→374） | -12（185→173） | +1（64→65） |
+
+### 3.2 「雙重 0 誤改門檻（`m*`）」公平對決
+
+找出同時讓 `clean-zh = 0/1550` 且 `gazette = 0/24014` 的最小信心差 `m*`：
+
+| 模型（未訓練＋鎖） | 候選鎖 | 0 誤改門檻 `m*` | `whisper_base_live` | `whisper_base_single` | `sensevoice` |
+|---|---|---:|---:|---:|---:|
+| `ckiplab/bert-tiny-chinese` | `CHANGE=4` | 21.82 | 0（390） | -3（182） | 0（64） |
+| `ckiplab/bert-tiny-chinese` | `CHANGE=2` | 22.14 | 0（390） | -3（182） | 0（64） |
+| `ckiplab/bert-tiny-chinese` | `CHANGE=0` | 22.14 | 0（390） | -3（182） | 0（64） |
+| **`ckiplab/bert-base-chinese`** | **`CHANGE=4`** | **15.65** | **-7（383）** | **-9（176）** | **-4（60）** |
+| `ckiplab/bert-base-chinese` | `CHANGE=2` | 19.99 | -7（383） | -8（177） | -1（63） |
+| `ckiplab/bert-base-chinese` | `CHANGE=0` | 19.99 | **-9（381）** | -8（177） | -1（63） |
+
+### 3.3 不同門檻 `m` 的檢誤頁折衷點（對標現有 `maybe` 層 `2.92 處／千字`）
+
+| 模型＋鎖 | 門檻 `m` | `clean-zh` | 公報誤標（處／千字） | `whisper_base_live` | `whisper_base_single` | `sensevoice` |
+|---|---:|---:|---:|---:|---:|---:|
+| `bert-tiny` + `CHANGE=4` | 0 | 11 / 1550 | **2.40**（3,192 處） | -9 | -10 | **-5** |
+| `bert-tiny` + `CHANGE=2` | 4 | 13 / 1550 | **2.77**（3,678 處） | -12 | -9 | -3 |
+| `bert-tiny` + `CHANGE=0` | 0 | 62 / 1550 | 6.80（9,042 處） | -19 | -16 | -2 |
+| **`bert-base` + `CHANGE=4`** | **0** | 10 / 1550 | **1.95**（2,586 處） | -8 | **-12** | **-5** |
+| **`bert-base` + `CHANGE=4`** | **12** | **0 / 1550** | **0.04**（48 處） | -7 | -9 | **-4** |
+| **`bert-base` + `CHANGE=2`** | **2** | 15 / 1550 | **2.58**（3,427 處） | **-16** | **-17** | -3 |
+| **`bert-base` + `CHANGE=2`** | **6** | **2 / 1550** | **1.30**（1,728 處） | **-16** | **-16** | -3 |
+| **`bert-base` + `CHANGE=2`** | **10** | **1 / 1550** | **0.16**（210 處） | **-12** | **-13** | **-4** |
+| `bert-base` + `CHANGE=0` | 6 | 9 / 1550 | **1.50**（1,994 處） | **-18** | **-20** | -1 |
+
+- `bert-base` 掃描全公報（`CHANGE=4`）約 66.7 秒、（`CHANGE=2`）約 224.4 秒；`bert-tiny` 分別約 18.6 秒與 42.8 秒。
+- **關鍵差距**：`bert-tiny` 在未訓練狀態下碰到少數人名／專有名詞（例如「許委員智傑」切分後誤判為「支解／只接」）容易給出極端分數，把 `m*` 撐到 ~22；`bert-base` 則能在幾乎不誤改下大幅提升修正率。
+
+### 3.4 其他候選 Masked-LM 靜態評估（未下載實測）
+
+針對常見中文預訓練 Masked-LM，以 `eval/clean-zh.txt` 內的 850 個常用繁中字檢查其 `vocab.txt` 覆蓋率與架構適配性：
+
+| 模型 | 架構 | FP32（int8 預估） | `vocab` 大小 | 繁中缺字（850 字） | 評估結論 |
+|---|---|---:|---:|---:|---|
+| **`ckiplab/bert-base-chinese`**（已實測） | `BertForMaskedLM` | 409 MB（~103 MB） | 21,128 | **0** | 台灣繁體語料原生訓練，實測表現最佳 |
+| `hfl/chinese-macbert-base` | `BertForMaskedLM` | 411.6 MB（~103 MB） | 21,128 | **0** | 簡體語料預訓練（WWM＋相近字替換目標較貼近校對）；體積與 `ckiplab` 相同，但繁中字向量訓練不足、轉簡體又有簡繁合一折損，暫列備選 |
+| `hfl/chinese-roberta-wwm-ext` | `BertForMaskedLM` | 411.6 MB（~103 MB） | 21,128 | **0** | 同為簡體 WWM 預訓練，繁中語料覆蓋弱於 `ckiplab`，暫不優先 |
+| `IDEA-CCNL/Erlangshen-DeBERTa-v2-97M-Chinese` | `DebertaV2ForMaskedLM` | 195.3 MB（~50–98 MB） | 12,800 | **319（缺 37.5%）** | **不建議**：詞表缺大量繁中常用字（`並`、`個`、`們`、`傳`、`優`、`儲`…全變 `[UNK]`），且 DeBERTa-v2 相對位置注意力在瀏覽器 ONNX/WASM 推論較重 |
+
+---
+
+## 4. 其他語意強化方案比較
 
 | 方案 | 支援範圍 | 額外下載 | 優點 | 主要限制／風險 |
 |---|---|---:|---|---|
@@ -86,10 +149,13 @@
 
 ---
 
-## 4. 建議後續優先順序
+## 5. 建議後續優先順序
 
 1. **短期（純前端、零體積負擔）**：
    - 持續以台灣公文書與語料擴充 `dict/extra-words.txt`（本輪已從選舉公報、LawsGraphify 259 部法規與基金、附屬單位預算會計科目及 OpenCC `TWPhrases` 實測補齊並通過 `eval_dict.js --check` 0 誤改）。
    - 在 [proofread.html](../proofread.html) 的「可能是同音字」與候選彈窗加入**台灣近音模糊群組**（`ㄣ↔ㄥ`、`ㄓㄔㄕ↔ㄗㄘㄙ`、`ㄈ↔ㄏ`、`ㄢ↔ㄤ`、`ㄌ↔ㄋ`），並在解碼端導入 Whisper `initial_prompt` / Zipformer `hotwords`。
-2. **中期（桌機漸進增強）**：
-   - 在 `proofread.html` 偵測 `'LanguageModel' in self` 可用時提供「AI 語意檢誤」按鈕，採分段推論＋字級 diff 標色呈現＋編輯距離過大自動棄用機制，只補捉字典無法處理的純語意錯字。
+2. **中期（檢誤頁可選增強，不進主畫面預設下載）**：
+   - **路線 A（免訓練立即有效）**：將 `ckiplab/bert-base-chinese` 匯出 `int8` ONNX（約 103 MB），作為 [proofread.html](../proofread.html) 使用者主動勾選才下載的檢誤重排器（`CHANGE=2, m=6..10` 可把誤標砍半以上並顯著提升修正率；`CHANGE=4, m=12..15.65` 可逼近 0 誤改且 `sensevoice` 達 -4）。
+   - **路線 B（桌機漸進增強）**：偵測 `'LanguageModel' in self` 可用時提供 Chrome 內建 AI「AI 語意檢誤」按鈕（分段推論＋字級 diff＋編輯距離過大棄用）。
+3. **長期（若要縮小體積至 ~12 MB）**：
+   - 以排除 `eval/gazette` 後的台灣語料搭配真實 ASR 錯字分布（`ivod_pairs`、`eval/rejected-pairs.txt`）微調 `ckiplab/bert-tiny-chinese`，目標是把 `bert-tiny` 的 `m*` 壓低至 `bert-base` 水準，再考慮進入主畫面自動修正。
