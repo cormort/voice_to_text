@@ -53,10 +53,23 @@ function findSuggestions(text, rules, idx) {
 const joinPieces = pieces => pieces.map(p => p.text ?? p.from).join('');
 
 // 候選字：跟 s 讀音相同（不計聲調）的字或詞（McBopomofo 輸入法字典），像輸入法選字：
-// 修正器挑的 first 排第一，其餘依詞頻（同聲調 ×20）；詞頻 0 的罕用字不列。
+// 修正器挑的 first 排第一，其餘依詞頻（同聲調 ×20、能跟前後文組成詞 ×1000）；詞頻 0 的罕用字不列。
 // ponytail: 單字要掃整張字表（約 1.5 萬字），只在點開建議時算一次，不必另建索引
 const TONES = /[ˊˇˋ˙]/g;
-function candidates(idx, s, first, limit = 6) {
+
+// w 加上前後文能組成的最長字典詞（2–4 字、詞頻 > 0，保護詞不算），組不成回 ''
+function contextWord(idx, w, before = '', after = '') {
+  let best = '';
+  for (let b = 0; b <= Math.min(3, before.length); b++) {
+    for (let a = 0; a <= Math.min(3, after.length); a++) {
+      const str = before.slice(before.length - b) + w + after.slice(0, a);
+      if (str.length >= 2 && str.length <= 4 && str.length > best.length && idx.freq.get(str) > 0 && idx.words.has(str)) best = str;
+    }
+  }
+  return best;
+}
+
+function candidates(idx, s, first, limit = 6, before = '', after = '') {
   const chars = [...s];
   let keys = [''];
   for (const c of chars) {
@@ -76,12 +89,13 @@ function candidates(idx, s, first, limit = 6) {
   }
   found.delete(s);
   found.delete(first);
-  const score = w => (idx.freq.get(w) || 0) * (found.get(w) ? 20 : 1);   // 同聲調加權，但不壓過常用很多的字
+  // 同聲調加權但不壓過常用很多的字；跟前後文成詞的優先（執→質，後面是詢）
+  const score = w => (idx.freq.get(w) || 0) * (found.get(w) ? 20 : 1) * (contextWord(idx, w, before, after).length > w.length ? 1000 : 1);
   const rest = [...found.keys()].filter(w => idx.freq.get(w) > 0).sort((a, b) => score(b) - score(a));
   return (first ? [first, ...rest] : rest).slice(0, limit);
 }
 
-export { findSuggestions, joinPieces, candidates };
+export { findSuggestions, joinPieces, candidates, contextWord };
 
 if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
@@ -109,7 +123,7 @@ if (typeof document !== 'undefined') {
       b.title = `建議：${p.to}`;
       b.setAttribute('aria-label', `${p.from}，建議改為 ${p.to}`);
       b.onclick = () => openPop(b.getBoundingClientRect(), p.kind === 'replace' ? '字典規則' : '同音字',
-        p.kind === 'homophone' ? candidates(dict.idx, p.from, p.to) : [p.to], w => resolve(i, w), () => resolve(i, p.from));
+        p.kind === 'homophone' ? candidates(dict.idx, p.from, p.to, 6, neighbor(i - 1), neighbor(i + 1)) : [p.to], w => resolve(i, w), () => resolve(i, p.from));
       return b;
     }));
     const left = pieces.filter(p => p.text == null).length;
@@ -118,6 +132,7 @@ if (typeof document !== 'undefined') {
   }
 
   let onIgnore = null;
+  const neighbor = i => (pieces[i] ? pieces[i].text ?? pieces[i].from : '');
   function openPop(r, label, opts, pick, ignore) {
     $('popKind').textContent = opts.length ? label : `${label}：沒有同音候選`;
     onIgnore = ignore;
@@ -163,7 +178,10 @@ if (typeof document !== 'undefined') {
     const i = textIndex.get(sel.anchorNode);
     const start = Math.min(sel.anchorOffset, sel.focusOffset);
     const t = pieces[i].text;
-    openPop(sel.getRangeAt(0).getBoundingClientRect(), '同音字', candidates(dict.idx, s, null),
+    const before = neighbor(i - 1) + t.slice(0, start), after = t.slice(start + s.length) + neighbor(i + 1);
+    const ok = contextWord(dict.idx, s, before, after);
+    openPop(sel.getRangeAt(0).getBoundingClientRect(), ok ? `同音字（「${ok}」已是詞）` : '同音字',
+      candidates(dict.idx, s, null, 6, before, after),
       w => resolve(i, t.slice(0, start) + w + t.slice(start + s.length)), () => { pop.hidden = true; });
   }
   view.addEventListener('pointerup', () => setTimeout(onSelect));

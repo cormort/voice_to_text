@@ -3,7 +3,7 @@
 const assert = require('assert');
 const fs = require('fs');
 
-const { findSuggestions, joinPieces, candidates } = require('./src/proofread.js');
+const { findSuggestions, joinPieces, candidates, contextWord } = require('./src/proofread.js');
 const { parseRules, applyRules } = require('./src/replace.js');
 const { buildIndex, correctHomophones } = require('./src/homophone.js');
 const rules = parseRules(fs.readFileSync('./dict/replacements.txt', 'utf8'));
@@ -31,6 +31,12 @@ assert.strictEqual(one[0], '晴');
 assert.ok(one.includes('請') && !one.includes('情') && one.length <= 6);
 // 任選字（沒有首選）：同聲調加權、罕用字（詞頻 0：拫、鞎）不列
 assert.deepStrictEqual(candidates(idx, '很', null), ['狠', '恨', '痕']);
+// 前後文：能組成詞的候選優先；原字已成詞時 contextWord 給出那個詞（介面提示「很好」已是詞）
+assert.strictEqual(candidates(idx, '巡', null, 6, '立委質', '財政')[0], '詢');
+assert.strictEqual(candidates(idx, '執', null, 6, '立委', '詢財')[0], '質');
+assert.strictEqual(candidates(idx, '器', null, 6, '天', '很好')[0], '氣');
+assert.strictEqual(contextWord(idx, '很', '天氣', '好，'), '很好');
+assert.strictEqual(contextWord(idx, '狠', '天氣', '好，'), '');
 assert.deepStrictEqual(candidates(idx, 'Ｘ', 'Y'), ['Y'], '沒讀音的字只給原建議');
 
 console.log('test_proofread ok');
