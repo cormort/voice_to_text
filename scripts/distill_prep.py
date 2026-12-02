@@ -64,6 +64,18 @@ def segment(a):
     print(f'本次新增 {total / 3600:.2f} h → {path}')
 
 
+def pinyin(s):
+    from pypinyin import lazy_pinyin, Style
+    return ' ' + ' '.join(lazy_pinyin(s, style=Style.TONE3)) + ' '
+
+
+def hotword_cands(text, terms, k=5):
+    """第一遍結果裡讀音（含聲調）吻合、字卻不同的詞：老師可能聽錯的專有名詞（裁劃法→財劃法）。
+    BlackBear 訓練時一次只給 1–7 個熱詞、上限 32，所以不能整張詞表丟進去（docs 第 9 節）。"""
+    s = pinyin(''.join(CJK.findall(text)))
+    return [t for t, p in terms if p in s and t not in text][:k]
+
+
 def label(a):
     import torch
     from blackbear_ice.api import BlackBearASR
@@ -72,11 +84,19 @@ def label(a):
     todo = [r for r in rows if r['key'] not in done][:a.max_new]
     if not todo:
         return print('全部標完', len(done))
+    terms = []
+    if a.hotwords:
+        words = {l.split('#')[0].strip() for l in open(a.hotwords, encoding='utf-8')}
+        terms = [(w, pinyin(w)) for w in sorted(words) if len(w) >= 2 and len(CJK.findall(w)) == len(w)]
+        print('熱詞表', len(terms), '個詞')
     asr = BlackBearASR.from_pretrained(a.model, **({'decoder': 'mlx'} if a.mlx else {}))
     batch = []
     for n, r in enumerate(todo, 1):
-        text = asr.transcribe(r['source'])
-        batch.append(json.dumps({**r, 'text': text if isinstance(text, str) else str(text)}, ensure_ascii=False) + '\n')
+        text = str(asr.transcribe(r['source']))
+        hw = hotword_cands(text, terms) if terms else []
+        if hw:                                                       # 第二遍：只對可能聽錯的句子帶熱詞重解
+            text = str(asr.transcribe(r['source'], hotwords=hw))
+        batch.append(json.dumps({**r, 'text': text, **({'hotwords': hw} if hw else {})}, ensure_ascii=False) + '\n')
         if n % 50 == 0 or n == len(todo):
             # 每批開檔、寫入、關檔：Colab 的 Drive 掛載要關檔才會同步，一直開著的話整步做完前在 Drive 上看不到進度
             with open(a.labels, 'a', encoding='utf-8') as out:
@@ -167,6 +187,7 @@ def main():
     p = sub.add_parser('label'); p.add_argument('manifest'); p.add_argument('labels')
     p.add_argument('--model', default='OpenFormosa/blackbear-asr'); p.add_argument('--max-new', type=int)
     p.add_argument('--mlx', action='store_true', help='在 Mac 上用 MLX 解碼')
+    p.add_argument('--hotwords', help='專有名詞表（一行一詞，例如 dict/extra-words.txt）：讀音吻合的句子帶熱詞重解；需要 pypinyin')
     p = sub.add_parser('filter'); p.add_argument('labels'); p.add_argument('out')
     p.add_argument('--min-cps', type=float, default=2.0, help='每秒中文字數下限（國語約 4–5 字/秒）')
     p.add_argument('--max-cps', type=float, default=9.0)
