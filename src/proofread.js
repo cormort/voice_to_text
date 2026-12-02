@@ -52,7 +52,8 @@ function findSuggestions(text, rules, idx) {
 
 const joinPieces = pieces => pieces.map(p => p.text ?? p.from).join('');
 
-// 候選字：跟 s 讀音相同（不計聲調）的字或詞，詞頻高的在前；修正器挑的 first 排第一。
+// 候選字：跟 s 讀音相同（不計聲調）的字或詞（McBopomofo 輸入法字典），像輸入法選字：
+// 修正器挑的 first 排第一，其餘依詞頻（同聲調 ×20）；詞頻 0 的罕用字不列。
 // ponytail: 單字要掃整張字表（約 1.5 萬字），只在點開建議時算一次，不必另建索引
 const TONES = /[ˊˇˋ˙]/g;
 function candidates(idx, s, first, limit = 6) {
@@ -61,15 +62,22 @@ function candidates(idx, s, first, limit = 6) {
   for (const c of chars) {
     const rs = idx.chars.get(c);
     if (!rs) return first ? [first] : [];
-    keys = keys.flatMap(k => rs.map(r => (k ? `${k} ` : '') + r.replace(TONES, ''))).slice(0, 32);
+    keys = keys.flatMap(k => rs.map(r => (k ? `${k} ` : '') + r)).slice(0, 32);
   }
-  const found = new Set();
+  const loose = keys.map(k => k.replace(TONES, ''));
+  const found = new Map();   // 候選 → 是否同聲調
   if (chars.length === 1) {
-    for (const [c, rs] of idx.chars) if (rs.some(r => keys.includes(r.replace(TONES, '')))) found.add(c);
-  } else for (const k of keys) for (const w of idx.loose.get(k) || []) found.add(w);
+    for (const [c, rs] of idx.chars) for (const r of rs) {
+      if (loose.includes(r.replace(TONES, ''))) found.set(c, found.get(c) || keys.includes(r));
+    }
+  } else {
+    for (const k of loose) for (const w of idx.loose.get(k) || []) found.set(w, false);
+    for (const k of keys) for (const w of idx.exact.get(k) || []) found.set(w, true);
+  }
   found.delete(s);
   found.delete(first);
-  const rest = [...found].sort((a, b) => (idx.freq.get(b) || 0) - (idx.freq.get(a) || 0));
+  const score = w => (idx.freq.get(w) || 0) * (found.get(w) ? 20 : 1);   // 同聲調加權，但不壓過常用很多的字
+  const rest = [...found.keys()].filter(w => idx.freq.get(w) > 0).sort((a, b) => score(b) - score(a));
   return (first ? [first, ...rest] : rest).slice(0, limit);
 }
 
@@ -79,8 +87,8 @@ if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
   const input = $('input'), view = $('view'), status = $('status'), pop = $('pop');
   let pieces = [];
-  let current = -1;
   let dict = null;
+  const textIndex = new Map();   // 畫面上的純文字節點 → pieces 索引（選字用）
 
   const text = url => fetch(url).then(r => { if (!r.ok) throw new Error(`${url} HTTP ${r.status}`); return r.text(); });
   const ready = Promise.all([text('dict/homophones.tsv'), text('dict/replacements.txt')])
@@ -91,40 +99,40 @@ if (typeof document !== 'undefined') {
 
   function render() {
     pop.hidden = true;
+    textIndex.clear();
     view.replaceChildren(...pieces.map((p, i) => {
-      if (p.text != null) return document.createTextNode(p.text);
+      if (p.text != null) { const t = document.createTextNode(p.text); textIndex.set(t, i); return t; }
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `err ${p.kind}`;
       b.textContent = p.from;
       b.title = `建議：${p.to}`;
       b.setAttribute('aria-label', `${p.from}，建議改為 ${p.to}`);
-      b.onclick = () => openPop(i, b);
+      b.onclick = () => openPop(b.getBoundingClientRect(), p.kind === 'replace' ? '字典規則' : '同音字',
+        p.kind === 'homophone' ? candidates(dict.idx, p.from, p.to) : [p.to], w => resolve(i, w), () => resolve(i, p.from));
       return b;
     }));
     const left = pieces.filter(p => p.text == null).length;
-    status.textContent = left ? `${left} 個可能的錯字（點底線的字查看建議）` : '沒有待處理的建議';
+    status.textContent = `${left ? `${left} 個可能的錯字（點底線的字查看建議）` : '沒有待處理的建議'}；選取任何 1–4 個中文字可看同音候選字`;
     $('acceptAll').disabled = !left;
   }
 
-  function openPop(i, anchor) {
-    current = i;
-    const p = pieces[i];
-    $('popKind').textContent = p.kind === 'replace' ? '字典規則' : '同音字';
-    const opts = p.kind === 'homophone' ? candidates(dict.idx, p.from, p.to) : [p.to];
+  let onIgnore = null;
+  function openPop(r, label, opts, pick, ignore) {
+    $('popKind').textContent = opts.length ? label : `${label}：沒有同音候選`;
+    onIgnore = ignore;
     $('popCands').replaceChildren(...opts.map((w, k) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = w;
       if (!k) b.className = 'best';
-      b.onclick = () => resolve(i, w);
+      b.onclick = () => pick(w);
       return b;
     }));
-    const r = anchor.getBoundingClientRect();
     pop.style.top = `${r.bottom + scrollY + 4}px`;
     pop.hidden = false;
     pop.style.left = `${Math.max(4, Math.min(r.left, innerWidth - pop.offsetWidth - 4)) + scrollX}px`;
-    $('popCands').firstChild.focus();
+    ($('popCands').firstChild || $('popIgnore')).focus();
   }
 
   function resolve(i, value) {
@@ -144,10 +152,25 @@ if (typeof document !== 'undefined') {
     input.hidden = false; view.hidden = true; $('edit').hidden = true; $('check').hidden = false; pop.hidden = true;
     status.textContent = '';
   };
-  $('popIgnore').onclick = () => resolve(current, pieces[current].from);
+  $('popIgnore').onclick = () => onIgnore();
+
+  // 任選一段字（同一段純文字內、1–4 個中文字）→ 列出同音候選字，選了就換掉那段
+  function onSelect() {
+    const sel = getSelection();
+    if (sel.isCollapsed || sel.anchorNode !== sel.focusNode || !textIndex.has(sel.anchorNode)) return;
+    const s = sel.toString();
+    if (!/^[一-鿿]{1,4}$/.test(s)) return;
+    const i = textIndex.get(sel.anchorNode);
+    const start = Math.min(sel.anchorOffset, sel.focusOffset);
+    const t = pieces[i].text;
+    openPop(sel.getRangeAt(0).getBoundingClientRect(), '同音字', candidates(dict.idx, s, null),
+      w => resolve(i, t.slice(0, start) + w + t.slice(start + s.length)), () => { pop.hidden = true; });
+  }
+  view.addEventListener('pointerup', () => setTimeout(onSelect));
+  view.addEventListener('keyup', e => { if (e.shiftKey) onSelect(); });
   $('acceptAll').onclick = () => { pieces = pieces.map(p => ({ text: p.text ?? p.to })); render(); };
   document.addEventListener('keydown', e => { if (e.key === 'Escape') pop.hidden = true; });
-  document.addEventListener('click', e => { if (!pop.contains(e.target) && !e.target.closest('.err')) pop.hidden = true; });
+  document.addEventListener('click', e => { if (!pop.contains(e.target) && !e.target.closest('.err') && getSelection().isCollapsed) pop.hidden = true; });
 
   const result = () => (view.hidden ? input.value : joinPieces(pieces));
   $('copy').onclick = () => navigator.clipboard.writeText(result()).then(() => { status.textContent = '已複製'; });

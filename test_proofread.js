@@ -29,6 +29,8 @@ assert.deepStrictEqual(candidates(idx, '執巡', '質詢'), ['質詢', '職訓']
 const one = candidates(idx, '情', '晴');
 assert.strictEqual(one[0], '晴');
 assert.ok(one.includes('請') && !one.includes('情') && one.length <= 6);
+// 任選字（沒有首選）：同聲調加權、罕用字（詞頻 0：拫、鞎）不列
+assert.deepStrictEqual(candidates(idx, '很', null), ['狠', '恨', '痕']);
 assert.deepStrictEqual(candidates(idx, 'Ｘ', 'Y'), ['Y'], '沒讀音的字只給原建議');
 
 console.log('test_proofread ok');
