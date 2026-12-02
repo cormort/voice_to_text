@@ -112,7 +112,10 @@ if (typeof document !== 'undefined') {
   const ready = Promise.all([text('dict/homophones.tsv'), text('dict/replacements.txt')])
     .then(([tsv, rules]) => ({ idx: buildIndex(tsv), rules: parseRules(rules) }));
   status.textContent = '載入字典中…';
-  ready.then(d => { dict = d; status.textContent = '字典已載入'; $('check').disabled = false; },
+  // 從主畫面「送去檢誤」帶來的逐字稿（src/app.js 寫入）：讀一次就刪，字典好了自動檢查
+  const handed = localStorage.getItem('proofread-input');
+  if (handed != null) { localStorage.removeItem('proofread-input'); input.value = handed; }
+  ready.then(d => { dict = d; status.textContent = '字典已載入'; $('check').disabled = false; if (handed) $('check').click(); },
     e => { status.textContent = `字典載入失敗：${e.message}`; });
 
   function render() {

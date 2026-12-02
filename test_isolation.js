@@ -31,7 +31,7 @@ check('COEP: credentialless（不是 require-corp，否則 HF／jsDelivr／GA �
   /'Cross-Origin-Embedder-Policy': 'credentialless'/.test(SW) && !/require-corp'/.test(SW));
 // 頁面與程式檔都走 networkFirst：網路回應與離線時的快取命中都要補標頭
 check('頁面（navigate）回應有補',
-  /event\.respondWith\(networkFirst\(event, request, '\.\/index\.html'\)\)/.test(SW) &&
+  /event\.respondWith\(networkFirst\(event, request, page\)\)/.test(SW) &&
   /return withIsolation\(response\);\s*\n\s*\}\)\.catch\(\(\) => caches\.match\(cacheKey\)\.then\(\(hit\) => hit \? withIsolation\(hit\)/.test(SW));
 check('快取命中也有補（離線開啟仍是隔離的）', /if \(hit\) return withIsolation\(hit\);/.test(SW));
 // GitHub Pages 是 max-age=600：install 不繞 HTTP 快取的話，部署後 10 分鐘內升版會把舊 worker
