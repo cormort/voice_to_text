@@ -45,6 +45,15 @@ assert.strictEqual(applyRules(real, '這幾年經濟暢望但是'), '這幾年�
 assert.strictEqual(applyRules(real, '要到教育部來澄情'), '要到教育部來陳情');
 assert.strictEqual(applyRules(real, '民營航庫也會一起邀請'), '民營行庫也會一起邀請');
 assert.strictEqual(applyRules(real, '臺北市嵩山區'), '臺北市松山區');
+// 台灣新聞直播實測（2026-12-02）收的長詞規則
+assert.strictEqual(applyRules(real, '透過石農教育推廣黑豆'), '透過食農教育推廣黑豆');
+assert.strictEqual(applyRules(real, '抽樣送往一蘭大學檢驗'), '抽樣送往宜蘭大學檢驗');
+assert.strictEqual(applyRules(real, '為入港農會帶來產銷價值'), '為鹿港農會帶來產銷價值');
+assert.strictEqual(applyRules(real, '浦發現金有沒有機會'), '普發現金有沒有機會');
+assert.strictEqual(applyRules(real, '面對立位補選的壓力'), '面對立委補選的壓力');
+assert.strictEqual(applyRules(real, '有一小股東北氣風南下'), '有一小股東北季風南下');
+assert.strictEqual(applyRules(real, '三里鷗聯名商品'), '三麗鷗聯名商品');
+assert.strictEqual(applyRules(real, 'TBBS新聞臺'), 'TVBS新聞臺');
 // 正常詞不能被換
 // 試行與本輪因為會跨詞誤觸或為正常詞而不收的：長官光臨、景觀管理、宣佈會議、主動知會、通情達理、打樁機、審核時間…
 for (const s of [
@@ -55,8 +64,9 @@ for (const s of [
   '增加級距', '他又突然變卦了', '警察局證明', '民航庫存', '已竟全功', '飲食要素',
   '進攻給予壓力', '心情舒暢望著遠方', '預算按照進度', '答應應該做', '沒有盟友', '這一步會很難', '了解運作', '郵局線上', '互相試探', '指示辦理', '執政候選人',
   '石門區嵩山里', '中嶽嵩山',
+  '一蘭拉麵', '貨輪船隻入港', '上海浦發銀行', '基龍米克斯',
 ]) {
   assert.strictEqual(applyRules(real, s), s, `不該改：${s}`);
 }
 
-console.log('replace: 65 checks passed');
+console.log('replace: 77 checks passed');
