@@ -107,6 +107,9 @@
 | **`ckiplab/bert-base-chinese`** | **`CHANGE=4`** | **15.65** | **-7（383）** | **-9（176）** | **-4（60）** |
 | `ckiplab/bert-base-chinese` | `CHANGE=2` | 19.99 | -7（383） | -8（177） | -1（63） |
 | `ckiplab/bert-base-chinese` | `CHANGE=0` | 19.99 | **-9（381）** | -8（177） | -1（63） |
+| `hfl/chinese-macbert-base`（`t2s`） | `CHANGE=4` | 15.96 | -3（387） | -3（182） | 0（64） |
+| `hfl/chinese-macbert-base`（`t2s`） | `CHANGE=2` | 19.09 | -2（388） | -3（182） | 0（64） |
+| `hfl/chinese-macbert-base`（`t2s`） | `CHANGE=0` | 19.09 | -2（388） | -3（182） | 0（64） |
 
 ### 3.3 不同門檻 `m` 的檢誤頁折衷點（對標現有 `maybe` 層 `2.92 處／千字`）
 
@@ -121,6 +124,10 @@
 | **`bert-base` + `CHANGE=2`** | **6** | **2 / 1550** | **1.30**（1,728 處） | **-16** | **-16** | -3 |
 | **`bert-base` + `CHANGE=2`** | **10** | **1 / 1550** | **0.16**（210 處） | **-12** | **-13** | **-4** |
 | `bert-base` + `CHANGE=0` | 6 | 9 / 1550 | **1.50**（1,994 處） | **-18** | **-20** | -1 |
+| `hfl/macbert-base` (`t2s`) + `CHANGE=4` | 4 | 1 / 1550 | **1.11**（1,478 處） | -9 | -9 | -4 |
+| `hfl/macbert-base` (`t2s`) + `CHANGE=2` | 6 | 1 / 1550 | **0.85**（1,129 處） | -11 | -11 | -3 |
+| `hfl/macbert-base` (`t2s`) + `CHANGE=2` | 10 | 1 / 1550 | **0.12**（166 處） | -7 | -9 | -1 |
+| `hfl/macbert-base` (`t2s`) + `CHANGE=0` | 6 | 5 / 1550 | **0.97**（1,293 處） | -15 | -13 | -2 |
 
 - `bert-base` 掃描全公報（`CHANGE=4`）約 66.7 秒、（`CHANGE=2`）約 224.4 秒；`bert-tiny` 分別約 18.6 秒與 42.8 秒。
 - **關鍵差距**：`bert-tiny` 在未訓練狀態下碰到少數人名／專有名詞（例如「許委員智傑」切分後誤判為「支解／只接」）容易給出極端分數，把 `m*` 撐到 ~22；`bert-base` 則能在幾乎不誤改下大幅提升修正率。
@@ -132,7 +139,7 @@
 | 模型 | 架構 | FP32（int8 預估） | `vocab` 大小 | 繁中缺字（850 字） | 評估結論 |
 |---|---|---:|---:|---:|---|
 | **`ckiplab/bert-base-chinese`**（已實測） | `BertForMaskedLM` | 409 MB（~103 MB） | 21,128 | **0** | 台灣繁體語料原生訓練，實測表現最佳 |
-| `hfl/chinese-macbert-base` | `BertForMaskedLM` | 411.6 MB（~103 MB） | 21,128 | **0** | 簡體語料預訓練（WWM＋相近字替換目標較貼近校對）；體積與 `ckiplab` 相同，但繁中字向量訓練不足、轉簡體又有簡繁合一折損，暫列備選 |
+| `hfl/chinese-macbert-base`（已實測 `t2s`） | `BertForMaskedLM` | 411.6 MB（~103 MB） | 21,128 | **0** | **實測全線落後 `ckiplab/bert-base-chinese`**：`m*` 達 15.96–19.09 時 `sensevoice=0`、`whisper` 僅 `-2/-3`；即使在 `CHANGE=2, m=10`（0.12 處／千字）也僅 `-7/-9/-1`，不如 `ckiplab` 同門檻的 `-12/-13/-4` |
 | `hfl/chinese-roberta-wwm-ext` | `BertForMaskedLM` | 411.6 MB（~103 MB） | 21,128 | **0** | 同為簡體 WWM 預訓練，繁中語料覆蓋弱於 `ckiplab`，暫不優先 |
 | `IDEA-CCNL/Erlangshen-DeBERTa-v2-97M-Chinese` | `DebertaV2ForMaskedLM` | 195.3 MB（~50–98 MB） | 12,800 | **319（缺 37.5%）** | **不建議**：詞表缺大量繁中常用字（`並`、`個`、`們`、`傳`、`優`、`儲`…全變 `[UNK]`），且 DeBERTa-v2 相對位置注意力在瀏覽器 ONNX/WASM 推論較重 |
 
