@@ -82,7 +82,7 @@ function readingsOf(idx, s) {
   return combos;
 }
 
-function correctRun(idx, t) {
+function correctRun(idx, t, change) {
   const chars = [...t];
   const n = chars.length;
   const best = new Array(n + 1).fill(null);
@@ -100,7 +100,7 @@ function correctRun(idx, t) {
           for (const w of idx.exact.get(syl.join(' ')) || []) cands.set(w, 0);
           for (const w of idx.loose.get(toneless(syl)) || []) if (!cands.has(w)) cands.set(w, -TONE);
         }
-        for (const [w, pen] of cands) opts.push([logp(idx, w) + pen - CHANGE, w]);
+        for (const [w, pen] of cands) opts.push([logp(idx, w) + pen - change, w]);
       }
       for (const [score, w] of opts) {
         const v = best[i].score + score;
@@ -113,9 +113,10 @@ function correctRun(idx, t) {
   return out.reverse().join('');
 }
 
-function correctHomophones(idx, text) {
+// change：換字罰分。App 自動修正用預設 CHANGE；文字檢誤頁（人工逐條決定）另用較低的值多找一些「可能」的錯
+function correctHomophones(idx, text, change = CHANGE) {
   if (!idx || !text) return text;
-  return text.replace(CJK, run => correctRun(idx, run));
+  return text.replace(CJK, run => correctRun(idx, run, change));
 }
 
 export { buildIndex, correctHomophones };

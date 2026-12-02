@@ -17,6 +17,7 @@
       text-decoration: underline wavy; text-decoration-skip-ink: none; text-underline-offset: 4px; }
     .err.replace { text-decoration-color: #d33; }
     .err.homophone { text-decoration-color: #28f; }
+    .err.maybe { text-decoration: underline dotted #888; text-decoration-thickness: 2px; text-underline-offset: 4px; }
     #pop { position: absolute; background: Canvas; border: 1px solid #8888; border-radius: 6px; padding: .4rem;
       box-shadow: 0 4px 16px #0003; width: max-content; max-width: 90vw; box-sizing: border-box; display: flex; gap: .4rem; align-items: center; }
     #pop[hidden] { display: none; }
@@ -29,9 +30,10 @@
 <body>
   <h1>文字檢誤</h1>
   <p>貼上逐字稿，用跟<a href="./">語音轉文字</a>相同的修正字典找出可能的錯字，逐條決定要不要改。文字只在你的瀏覽器處理。</p>
-  <p class="legend"><span class="err replace">紅線</span>字典規則（人工審過）<span class="err homophone">藍線</span>同音字（較不確定）</p>
+  <p class="legend"><span class="err replace">紅線</span>字典規則（人工審過）<span class="err homophone">藍線</span>同音字（較不確定）<span class="err maybe">灰虛線</span>可能是同音字（常誤標，不算進全部接受）</p>
   <div class="bar">
     <button id="check" disabled>檢查</button>
+    <label><input id="maybe" type="checkbox" checked> 多找可能的錯字</label>
     <button id="edit" hidden>回到編輯</button>
     <button id="acceptAll" disabled>全部接受</button>
     <button id="copy">複製</button>

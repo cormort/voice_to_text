@@ -7,22 +7,22 @@ const CJK = /[一-鿿]+/g;
 
 // 同音字：逐段中文跑修正器，跟原文逐字比，連續不同的字併成一條建議。
 // ponytail: 同音詞跟原段一樣長才逐字比；長度不同（極少）就整段當一條建議
-function homophonePieces(idx, text) {
+function homophonePieces(idx, text, kind = 'homophone', change = undefined) {
   const out = [];
   let last = 0;
   const plain = s => { if (s) out.push({ text: s }); };
   for (const m of text.matchAll(CJK)) {
     const run = m[0];
-    const fixed = correctHomophones(idx, run);
+    const fixed = correctHomophones(idx, run, change);
     if (fixed === run) continue;
     plain(text.slice(last, m.index));
-    if (fixed.length !== run.length) out.push({ from: run, to: fixed, kind: 'homophone' });
+    if (fixed.length !== run.length) out.push({ from: run, to: fixed, kind });
     else {
       let i = 0;
       while (i < run.length) {
         let j = i;
         while (j < run.length && run[j] !== fixed[j]) j++;
-        if (j > i) { out.push({ from: run.slice(i, j), to: fixed.slice(i, j), kind: 'homophone' }); i = j; continue; }
+        if (j > i) { out.push({ from: run.slice(i, j), to: fixed.slice(i, j), kind }); i = j; continue; }
         while (j < run.length && run[j] === fixed[j]) j++;
         plain(run.slice(i, j));
         i = j;
@@ -35,7 +35,10 @@ function homophonePieces(idx, text) {
 }
 
 // 先精確替換、再同音字（跟 src/app.js 的 fixHomophones 同順序）；替換到的片段不再跑同音字。
-function findSuggestions(text, rules, idx) {
+// maybe：另用較低的換字罰分再掃一次剩下的文字，多找到的標成「可能」（kind 'maybe'，不算進全部接受）。
+// 公報 5,000 行實測（正確文字）：罰分 4 每千字誤標 3.4 處、才抓得到「天器→天氣」；5 是 1.5 處但抓不到。
+const MAYBE_CHANGE = 4;
+function findSuggestions(text, rules, idx, maybe = false) {
   const out = [];
   const rest = s => out.push(...(idx ? homophonePieces(idx, s) : s ? [{ text: s }] : []));
   let last = 0;
@@ -47,7 +50,8 @@ function findSuggestions(text, rules, idx) {
     last = m.index + m[0].length;
   }
   rest(text.slice(last));
-  return out;
+  if (!maybe || !idx) return out;
+  return out.flatMap(p => (p.text != null ? homophonePieces(idx, p.text, 'maybe', MAYBE_CHANGE) : [p]));
 }
 
 const joinPieces = pieces => pieces.map(p => p.text ?? p.from).join('');
@@ -122,13 +126,13 @@ if (typeof document !== 'undefined') {
       b.textContent = p.from;
       b.title = `建議：${p.to}`;
       b.setAttribute('aria-label', `${p.from}，建議改為 ${p.to}`);
-      b.onclick = () => openPop(b.getBoundingClientRect(), p.kind === 'replace' ? '字典規則' : '同音字',
-        p.kind === 'homophone' ? candidates(dict.idx, p.from, p.to, 6, neighbor(i - 1), neighbor(i + 1)) : [p.to], w => resolve(i, w), () => resolve(i, p.from));
+      b.onclick = () => openPop(b.getBoundingClientRect(), { replace: '字典規則', homophone: '同音字', maybe: '可能是同音字' }[p.kind],
+        p.kind !== 'replace' ? candidates(dict.idx, p.from, p.to, 6, neighbor(i - 1), neighbor(i + 1)) : [p.to], w => resolve(i, w), () => resolve(i, p.from));
       return b;
     }));
     const left = pieces.filter(p => p.text == null).length;
     status.textContent = `${left ? `${left} 個可能的錯字（點底線的字查看建議）` : '沒有待處理的建議'}；選取任何 1–4 個中文字可看同音候選字`;
-    $('acceptAll').disabled = !left;
+    $('acceptAll').disabled = !pieces.some(p => p.kind === 'replace' || p.kind === 'homophone');
   }
 
   let onIgnore = null;
@@ -158,7 +162,7 @@ if (typeof document !== 'undefined') {
 
   $('check').onclick = async () => {
     const { idx, rules } = await ready;
-    pieces = findSuggestions(input.value, rules, idx);
+    pieces = findSuggestions(input.value, rules, idx, $('maybe').checked);
     input.hidden = true; view.hidden = false; $('edit').hidden = false; $('check').hidden = true;
     render();
   };
@@ -186,7 +190,15 @@ if (typeof document !== 'undefined') {
   }
   view.addEventListener('pointerup', () => setTimeout(onSelect));
   view.addEventListener('keyup', e => { if (e.shiftKey) onSelect(); });
-  $('acceptAll').onclick = () => { pieces = pieces.map(p => ({ text: p.text ?? p.to })); render(); };
+  // 檢查結果畫面切換「多找可能的錯字」：用目前的文字（已接受的保留）重新檢查
+  $('maybe').onchange = async () => {
+    if (view.hidden) return;
+    const { idx, rules } = await ready;
+    pieces = findSuggestions(joinPieces(pieces), rules, idx, $('maybe').checked);
+    render();
+  };
+  // 「可能」的不一起接受，留給人逐條看
+  $('acceptAll').onclick = () => { pieces = pieces.map(p => (p.kind === 'maybe' ? p : { text: p.text ?? p.to })); render(); };
   document.addEventListener('keydown', e => { if (e.key === 'Escape') pop.hidden = true; });
   document.addEventListener('click', e => { if (!pop.contains(e.target) && !e.target.closest('.err') && getSelection().isCollapsed) pop.hidden = true; });
 

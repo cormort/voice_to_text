@@ -18,6 +18,12 @@ assert.deepStrictEqual(sugg(ps), ['replace:張景生→張景森', 'homophone:�
 assert.strictEqual(joinPieces(ps), s, '全部略過＝原文');
 assert.strictEqual(acceptAll(ps), correctHomophones(idx, applyRules(rules, s)), '全部接受＝網站自動修正');
 
+// 「可能」層：網站不會改的（天器）另外標成 maybe；關掉時不標；正確句子不標
+assert.deepStrictEqual(sugg(findSuggestions('今天的天器很好', rules, idx)), []);
+assert.deepStrictEqual(sugg(findSuggestions('今天的天器很好', rules, idx, true)), ['maybe:器→氣']);
+assert.deepStrictEqual(sugg(findSuggestions(s, rules, idx, true)).slice(0, 2), ['replace:張景生→張景森', 'homophone:執巡→質詢']);
+assert.deepStrictEqual(sugg(findSuggestions('今天天氣很好，我們去公園散步。', rules, idx, true)), []);
+
 // 英數規則保留原文大小寫當 from
 assert.deepStrictEqual(sugg(findSuggestions('所謂的Black Will呢', rules, null)), ['replace:Black Will→Blackwell']);
 // 正確文字不標
