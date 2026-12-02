@@ -3,7 +3,7 @@
 const assert = require('assert');
 const fs = require('fs');
 
-const { findSuggestions, joinPieces, candidates, contextWord } = require('./src/proofread.js');
+const { findSuggestions, joinPieces, candidates, contextWord, mergePieces } = require('./src/proofread.js');
 const { parseRules, applyRules } = require('./src/replace.js');
 const { buildIndex, correctHomophones } = require('./src/homophone.js');
 const rules = parseRules(fs.readFileSync('./dict/replacements.txt', 'utf8'));
@@ -44,5 +44,11 @@ assert.strictEqual(candidates(idx, '器', null, 6, '天', '很好')[0], '氣');
 assert.strictEqual(contextWord(idx, '很', '天氣', '好，'), '很好');
 assert.strictEqual(contextWord(idx, '狠', '天氣', '好，'), '');
 assert.deepStrictEqual(candidates(idx, 'Ｘ', 'Y'), ['Y'], '沒讀音的字只給原建議');
+
+// mergePieces：相鄰純文字合併、空字串略過，確保跨已修正詞反白選字正常
+assert.deepStrictEqual(
+  mergePieces([{ text: '今天' }, { text: '天氣' }, { text: '' }, { from: '真豪', to: '真好', kind: 'homophone' }, { text: '啊' }]),
+  [{ text: '今天天氣' }, { from: '真豪', to: '真好', kind: 'homophone' }, { text: '啊' }]
+);
 
 console.log('test_proofread ok');

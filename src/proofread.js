@@ -84,8 +84,10 @@ function candidates(idx, s, first, limit = 6, before = '', after = '') {
   const loose = keys.map(k => k.replace(TONES, ''));
   const found = new Map();   // 候選 → 是否同聲調
   if (chars.length === 1) {
+    const looseSet = new Set(loose);
+    const keySet = new Set(keys);
     for (const [c, rs] of idx.chars) for (const r of rs) {
-      if (loose.includes(r.replace(TONES, ''))) found.set(c, found.get(c) || keys.includes(r));
+      if (looseSet.has(r.replace(TONES, ''))) found.set(c, found.get(c) || keySet.has(r));
     }
   } else {
     for (const k of loose) for (const w of idx.loose.get(k) || []) found.set(w, false);
@@ -94,12 +96,27 @@ function candidates(idx, s, first, limit = 6, before = '', after = '') {
   found.delete(s);
   found.delete(first);
   // 同聲調加權但不壓過常用很多的字；跟前後文成詞的優先（執→質，後面是詢）
-  const score = w => (idx.freq.get(w) || 0) * (found.get(w) ? 20 : 1) * (contextWord(idx, w, before, after).length > w.length ? 1000 : 1);
-  const rest = [...found.keys()].filter(w => idx.freq.get(w) > 0).sort((a, b) => score(b) - score(a));
+  const rest = [...found.keys()]
+    .filter(w => idx.freq.get(w) > 0)
+    .map(w => [w, (idx.freq.get(w) || 0) * (found.get(w) ? 20 : 1) * (contextWord(idx, w, before, after).length > w.length ? 1000 : 1)])
+    .sort((a, b) => b[1] - a[1])
+    .map(([w]) => w);
   return (first ? [first, ...rest] : rest).slice(0, limit);
 }
 
-export { findSuggestions, joinPieces, candidates, contextWord };
+function mergePieces(ps) {
+  const out = [];
+  for (const p of ps) {
+    if (p.text != null && out.length && out[out.length - 1].text != null) {
+      out[out.length - 1] = { text: out[out.length - 1].text + p.text };
+    } else if (p.text !== '') {
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+export { findSuggestions, joinPieces, candidates, contextWord, mergePieces };
 
 if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
@@ -113,8 +130,12 @@ if (typeof document !== 'undefined') {
     .then(([tsv, rules]) => ({ idx: buildIndex(tsv), rules: parseRules(rules) }));
   status.textContent = '載入字典中…';
   // 從主畫面「送去檢誤」帶來的逐字稿（src/app.js 寫入）：讀一次就刪，字典好了自動檢查
-  const handed = localStorage.getItem('proofread-input');
-  if (handed != null) { localStorage.removeItem('proofread-input'); input.value = handed; }
+  let handed = null;
+  try {
+    handed = localStorage.getItem('proofread-input');
+    if (handed != null) localStorage.removeItem('proofread-input');
+  } catch {}
+  if (handed != null) input.value = handed;
   ready.then(d => { dict = d; status.textContent = '字典已載入'; $('check').disabled = false; if (handed) $('check').click(); },
     e => { status.textContent = `字典載入失敗：${e.message}`; });
 
@@ -151,16 +172,22 @@ if (typeof document !== 'undefined') {
       b.onclick = () => pick(w);
       return b;
     }));
-    pop.style.top = `${r.bottom + scrollY + 4}px`;
     pop.hidden = false;
+    const h = pop.offsetHeight;
+    const top = (r.bottom + h + 8 > innerHeight && r.top - h - 4 >= 0) ? r.top - h - 4 : r.bottom + 4;
+    pop.style.top = `${top + scrollY}px`;
     pop.style.left = `${Math.max(4, Math.min(r.left, innerWidth - pop.offsetWidth - 4)) + scrollX}px`;
     ($('popCands').firstChild || $('popIgnore')).focus();
   }
 
-  function resolve(i, value) {
+  function resolve(i, value, focusNext = true) {
+    const errBefore = pieces.slice(0, i).filter(p => p.text == null).length;
     pieces[i] = { text: value };
+    pieces = mergePieces(pieces);
     render();
-    view.querySelector('.err')?.focus();
+    if (!focusNext) return;
+    const errs = view.querySelectorAll('.err');
+    (errs[errBefore] || errs[errBefore - 1])?.focus();
   }
 
   $('check').onclick = async () => {
@@ -189,7 +216,7 @@ if (typeof document !== 'undefined') {
     const ok = contextWord(dict.idx, s, before, after);
     openPop(sel.getRangeAt(0).getBoundingClientRect(), ok ? `同音字（「${ok}」已是詞）` : '同音字',
       candidates(dict.idx, s, null, 6, before, after),
-      w => resolve(i, t.slice(0, start) + w + t.slice(start + s.length)), () => { pop.hidden = true; });
+      w => resolve(i, t.slice(0, start) + w + t.slice(start + s.length), false), () => { pop.hidden = true; });
   }
   view.addEventListener('pointerup', () => setTimeout(onSelect));
   view.addEventListener('keyup', e => { if (e.shiftKey) onSelect(); });
@@ -201,18 +228,22 @@ if (typeof document !== 'undefined') {
     render();
   };
   // 「可能」的不一起接受，留給人逐條看
-  $('acceptAll').onclick = () => { pieces = pieces.map(p => (p.kind === 'maybe' ? p : { text: p.text ?? p.to })); render(); };
+  $('acceptAll').onclick = () => { pieces = mergePieces(pieces.map(p => (p.kind === 'maybe' ? p : { text: p.text ?? p.to }))); render(); };
   document.addEventListener('keydown', e => { if (e.key === 'Escape') pop.hidden = true; });
   document.addEventListener('click', e => { if (!pop.contains(e.target) && !e.target.closest('.err') && getSelection().isCollapsed) pop.hidden = true; });
 
   const result = () => (view.hidden ? input.value : joinPieces(pieces));
-  $('copy').onclick = () => navigator.clipboard.writeText(result()).then(() => { status.textContent = '已複製'; });
+  $('copy').onclick = () => navigator.clipboard.writeText(result()).then(
+    () => { status.textContent = '已複製'; },
+    () => { status.textContent = '複製失敗，請手動選取複製'; }
+  );
   $('download').onclick = () => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([result()], { type: 'text/plain;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob([result()], { type: 'text/plain;charset=utf-8' }));
+    a.href = url;
     a.download = 'proofread.txt';
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   $('file').onchange = async e => {
     const f = e.target.files[0];
