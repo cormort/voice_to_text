@@ -23,6 +23,8 @@ assert.deepStrictEqual(sugg(findSuggestions('今天的天器很好', rules, idx)
 assert.deepStrictEqual(sugg(findSuggestions('今天的天器很好', rules, idx, true)), ['maybe:器→氣']);
 assert.deepStrictEqual(sugg(findSuggestions(s, rules, idx, true)).slice(0, 2), ['replace:張景生→張景森', 'homophone:執巡→質詢']);
 assert.deepStrictEqual(sugg(findSuggestions('今天天氣很好，我們去公園散步。', rules, idx, true)), []);
+// 檢列（同音同調）網站不自動改（篩檢列入會撞），檢誤頁標成「可能」
+assert.deepStrictEqual(sugg(findSuggestions('預算檢列一億', rules, idx, true)), ['maybe:檢→減']);
 
 // 英數規則保留原文大小寫當 from
 assert.deepStrictEqual(sugg(findSuggestions('所謂的Black Will呢', rules, null)), ['replace:Black Will→Blackwell']);

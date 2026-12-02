@@ -18,6 +18,10 @@ const fixes = [
   ['院長卓榮太今天', '院長卓榮泰今天'],
   ['金管匯主委', '金管會主委'],
   ['唱進臺北大具但', '唱進臺北大巨蛋'],
+  // 主決議、減列是 dict/extra-words.txt 補的（McBopomofo 只收「決議」、沒有「減列」）
+  ['預算剪裂一億', '預算減列一億'],
+  ['這是主決意的部分', '這是主決議的部分'],
+  ['主絕議', '主決議'],
 ];
 for (const [wrong, right] of fixes) assert.strictEqual(correctHomophones(idx, wrong), right);
 
