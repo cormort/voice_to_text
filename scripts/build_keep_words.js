@@ -20,9 +20,11 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 // 不含舊保護詞（讀音欄空白的行）的字典，結果才可重現
 const baseTsv = read('dict/homophones.tsv').split('\n').filter(l => !/^[^\t#]+\t\t/.test(l)).join('\n');
 const rules = parseRules(read('dict/replacements.txt'));
-const gazDir = path.join(root, 'eval/gazette');
-const lines = fs.readdirSync(gazDir).filter(f => f.endsWith('.txt')).sort()
-  .flatMap(f => fs.readFileSync(path.join(gazDir, f), 'utf8').split('\n'))
+// 公報之外，本機有 data/corpora/_text（scripts/corpora_text.py 從法規、預算書、選舉公報抽出的純文字）就一起掃：
+// 選舉公報裡的里名（國盛里→過程裡）、法規用字（帳簿→帳部）也是正確文字。data/ 不進 repo，沒有這個資料夾時重跑會少掉這些保護詞
+const dirs = ['eval/gazette', 'data/corpora/_text'].map(d => path.join(root, d)).filter(d => fs.existsSync(d));
+const lines = dirs.flatMap(d => fs.readdirSync(d).filter(f => f.endsWith('.txt')).sort().map(f => path.join(d, f)))
+  .flatMap(f => fs.readFileSync(f, 'utf8').split('\n'))
   .map(l => applyRules(rules, l))                 // 替換清單在前（check_rules 已保證它不改公報）
   .filter(l => /[一-鿿]/.test(l));
 
@@ -49,6 +51,6 @@ for (let round = 1; round <= 8; round++) {
 }
 
 fs.writeFileSync(path.join(root, 'dict/keep-words.txt'),
-  '# 同音字修正的保護詞：出現在立法院公報（eval/gazette）、修正器會誤改的字串。由 scripts/build_keep_words.js 產生，請不要手改\n' +
+  '# 同音字修正的保護詞：出現在立法院公報（eval/gazette）與 data/corpora 正確文字裡、修正器會誤改的字串。由 scripts/build_keep_words.js 產生，請不要手改\n' +
   [...keep].sort().join('\n') + '\n');
 console.log(`保護詞共 ${keep.size} 個 → dict/keep-words.txt`);
