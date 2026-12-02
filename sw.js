@@ -1,5 +1,6 @@
 'use strict';
 
+// v53：新增文字檢誤頁 proofread.html＋src/proofread.js（外殼要列入）；導覽改依路徑存快取，避免它蓋掉 ./index.html。
 // v52：dict/replacements.txt 加入精簡模式（Zipformer）IVOD 6 場收集的 8 條規則（多條收窄觸發字）。
 // v49：同音字修正加保護詞 dict/keep-words.txt（2,070 個），修公報實測 2.8% 誤改（委員名字、臺美→太美）。
 // v48：dict/replacements.txt 加入 IVOD 外交國防＋教育文化 24 條規則（多條收窄成較長觸發字）。
@@ -38,7 +39,7 @@
 // 而瀏覽器只會比對 sw.js 本身的位元來決定要不要更新 SW —— 只改 worker 不改 sw.js 的話，
 // install 不會重跑、cache.addAll 不會重抓，既有使用者會永遠拿到舊 worker。
 // 升版名同時讓 activate 的清快取邏輯把舊 shell 砍掉。
-const CACHE = 'stt-shell-v52';
+const CACHE = 'stt-shell-v53';
 // 只清「自己的」外殼快取版本。transformers-cache（Whisper 模型）與
 // sherpa-onnx-model-v1（sherpa 的 .data）是模型快取，砍掉會讓使用者重新下載數百 MB，
 // 所以用前綴比對而不是「除了 CACHE 以外全刪」。
@@ -83,6 +84,8 @@ const ASSETS = [
   './src/engine-warnings.js',
   './src/homophone.js',
   './src/replace.js',
+  './proofread.html',
+  './src/proofread.js',
   './src/engines/batch.js',
   './src/engines/live.js',
   './src/engines/sherpa-decode.js',
@@ -181,7 +184,9 @@ self.addEventListener('fetch', (event) => {
   if (request.headers.has('range')) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(event, request, './index.html'));
+    // proofread.html 等其他頁面存在自己的路徑，其餘（./、index.html）統一存成 ./index.html
+    const page = url.pathname.endsWith('.html') && !url.pathname.endsWith('/index.html') ? url.pathname : './index.html';
+    event.respondWith(networkFirst(event, request, page));
     return;
   }
 

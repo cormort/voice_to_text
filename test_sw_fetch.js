@@ -68,11 +68,15 @@ async function get(path, { destination = '', mode = 'cors' } = {}) {
   // 大檔（字典、模型）仍是 cache-first，不會每次重抓
   assert.strictEqual(await get('/dict/homophones.tsv', { destination: '' }), 'OLD dict');
 
+  // 其他頁面（文字檢誤）存在自己的路徑，不能蓋掉 ./index.html
+  await get('/proofread.html', { mode: 'navigate', destination: 'document' });
+
   // 離線：退回快取
   online = false;
   assert.strictEqual(await get('/src/app.js', { destination: 'script' }), `NEW ${ORIGIN}/src/app.js`);
   assert.strictEqual(await get('/', { mode: 'navigate', destination: 'document' }), `NEW ${ORIGIN}/`);
+  assert.strictEqual(await get('/proofread.html', { mode: 'navigate', destination: 'document' }), `NEW ${ORIGIN}/proofread.html`);
   assert.strictEqual(await get('/missing.js', { destination: 'script' }), null, '離線又沒快取時回 Response.error()');
 
-  console.log('sw fetch strategy: 8 checks passed');
+  console.log('sw fetch strategy: 9 checks passed');
 })().catch(error => { console.error(error); process.exit(1); });
