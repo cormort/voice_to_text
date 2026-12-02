@@ -119,4 +119,37 @@ function correctHomophones(idx, text, change = CHANGE) {
   return text.replace(CJK, run => correctRun(idx, run, change));
 }
 
-export { buildIndex, correctHomophones };
+// 台灣常見近音歸併（僅供語意模型 BERT 搭配使用，避免純字典誤改）：
+// 捲舌/平舌（ㄓㄔㄕ→ㄗㄘㄙ）、前後鼻音（ㄥ→ㄣ）、ㄋ/ㄌ、ㄈ/ㄏ，並去聲調。
+const FUZZY_MAP = { ㄓ: 'ㄗ', ㄔ: 'ㄘ', ㄕ: 'ㄙ', ㄥ: 'ㄣ', ㄌ: 'ㄋ', ㄈ: 'ㄏ' };
+const FUZZY_RE = /[ㄓㄔㄕㄥㄌㄈ]/g;
+const fuzzyKey = syl => syl.map(s => s.replace(TONES, '').replace(FUZZY_RE, ch => FUZZY_MAP[ch])).join(' ');
+
+function ensureFuzzy(idx) {
+  if (idx.fuzzy) return idx.fuzzy;
+  const fuzzy = new Map();
+  const add = (key, w) => { const list = fuzzy.get(key); if (list) list.push(w); else fuzzy.set(key, [w]); };
+  for (const [k, ws] of idx.loose) {
+    const fk = k.replace(FUZZY_RE, ch => FUZZY_MAP[ch]);
+    for (const w of ws) add(fk, w);
+  }
+  idx.fuzzy = fuzzy;
+  return fuzzy;
+}
+
+// 找出與 s 近音的字典詞（長度相同、詞頻 > 0），依詞頻排序，最多 limit 個。
+function fuzzyCandidates(idx, s, limit = 8) {
+  const fuzzy = ensureFuzzy(idx);
+  const seen = new Set([s]);
+  const out = [];
+  for (const syl of readingsOf(idx, s)) {
+    for (const w of fuzzy.get(fuzzyKey(syl)) || []) {
+      if (w.length !== s.length || seen.has(w) || !(idx.freq.get(w) > 0)) continue;
+      seen.add(w);
+      out.push(w);
+    }
+  }
+  return out.sort((a, b) => (idx.freq.get(b) || 0) - (idx.freq.get(a) || 0)).slice(0, limit);
+}
+
+export { buildIndex, correctHomophones, readingsOf, fuzzyKey, fuzzyCandidates };

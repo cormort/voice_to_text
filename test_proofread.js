@@ -3,9 +3,10 @@
 const assert = require('assert');
 const fs = require('fs');
 
-const { findSuggestions, joinPieces, candidates, contextWord, mergePieces } = require('./src/proofread.js');
+const { findSuggestions, joinPieces, candidates, contextWord, mergePieces, fuzzyPieces, collectSemanticTasks, applySemanticScores } = require('./src/proofread.js');
 const { parseRules, applyRules } = require('./src/replace.js');
-const { buildIndex, correctHomophones } = require('./src/homophone.js');
+const { buildIndex, correctHomophones, fuzzyCandidates } = require('./src/homophone.js');
+const { buildVocab, encode, buildMaskInput } = require('./src/bert-tokenizer.js');
 const rules = parseRules(fs.readFileSync('./dict/replacements.txt', 'utf8'));
 const idx = buildIndex(fs.readFileSync('./dict/homophones.tsv', 'utf8'));
 
@@ -52,5 +53,32 @@ assert.deepStrictEqual(
   mergePieces([{ text: '今天' }, { text: '天氣' }, { text: '' }, { from: '真豪', to: '真好', kind: 'homophone' }, { text: '啊' }]),
   [{ text: '今天天氣' }, { from: '真豪', to: '真好', kind: 'homophone' }, { text: '啊' }]
 );
+
+// 台灣近音候選（供 BERT 語意模式搭配）
+assert.ok(fuzzyCandidates(idx, '吃境').includes('吃緊'), 'ㄥ/ㄣ 近音應找出吃緊');
+assert.ok(fuzzyCandidates(idx, '之歉').includes('資遣'), 'ㄓ/ㄗ 近音應找出資遣');
+
+// collectSemanticTasks + applySemanticScores：高信心升 semantic、低信心濾成純文字、replace 保留不動
+const semText = '張景生說他們週轉吃境，今天天氣很好。';
+const { pieces: semCands, tasks } = collectSemanticTasks(semText, rules, idx);
+const eatTask = tasks.find(t => t.from === '吃境');
+assert.ok(eatTask && eatTask.cands.includes('吃緊'), '語意任務應收集近音非詞吃境→吃緊');
+const scored = applySemanticScores(semCands, [
+  { id: eatTask.id, scores: { 吃境: -14.0, 吃緊: -7.0, 吃驚: -12.0 } },
+]);
+assert.deepStrictEqual(sugg(scored), ['replace:張景生→張景森', 'semantic:吃境→吃緊']);
+assert.deepStrictEqual(scored.find(p => p.from === '吃境').cands.slice(0, 2), ['吃緊', '吃驚']);
+// 若 BERT 判定原詞較合理，應濾掉誤標回復純文字
+const filtered = applySemanticScores(semCands, [
+  { id: eatTask.id, scores: { 吃境: -6.0, 吃緊: -12.0 } },
+]);
+assert.deepStrictEqual(sugg(filtered), ['replace:張景生→張景森']);
+
+// BERT WordPiece tokenizer
+const miniVocab = buildVocab(['[PAD]', '[UNK]', '[CLS]', '[SEP]', '[MASK]', '多', '名', '立', '委', '財', '政', 'tv', '##bs'].join('\n'));
+assert.deepStrictEqual(encode(miniVocab, '多名TVBS'), [5, 6, 11, 12]);
+const mi = buildMaskInput(miniVocab, '多名立委', 2, '財政', 64);
+assert.deepStrictEqual(mi.inputIds, [2, 5, 6, 7, 8, 4, 4, 9, 10, 3]);
+assert.strictEqual(mi.maskPos, 5);
 
 console.log('test_proofread ok');

@@ -1,6 +1,6 @@
 // 文字檢誤（proofread.html）：跟網站同一套修正（src/replace.js 精確替換 → src/homophone.js 同音字），
 // 差別是不自動換，而是把文字切成 [{text}] 與 [{from,to,kind}] 片段，讓人逐條接受／略過。
-import { buildIndex, correctHomophones } from './homophone.js';
+import { buildIndex, correctHomophones, fuzzyCandidates } from './homophone.js';
 import { parseRules } from './replace.js';
 
 const CJK = /[一-鿿]+/g;
@@ -116,7 +116,109 @@ function mergePieces(ps) {
   return out;
 }
 
-export { findSuggestions, joinPieces, candidates, contextWord, mergePieces };
+// 台灣近音非詞掃描（僅供語意模型複核使用）：
+// 跳過已是字典詞（2–4 字）覆蓋的位置，對剩下的連續 2 字非詞找出近音候選（吃境→吃緊、之歉→資遣、廣山→廣三）。
+function fuzzyPieces(idx, text) {
+  const out = [];
+  let last = 0;
+  const plain = s => { if (s) out.push({ text: s }); };
+  for (const m of text.matchAll(CJK)) {
+    const run = m[0];
+    const chars = [...run];
+    const n = chars.length;
+    if (n < 2) continue;
+    const covered = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      for (let len = Math.min(4, n - i); len >= 2; len--) {
+        if (idx.words.has(chars.slice(i, i + len).join(''))) {
+          for (let k = i; k < i + len; k++) covered[k] = 1;
+          break;
+        }
+      }
+    }
+    let pos = 0;
+    let runOut = null;
+    for (let i = 0; i + 1 < n; i++) {
+      if (covered[i] || covered[i + 1]) continue;
+      const w = chars[i] + chars[i + 1];
+      const fc = fuzzyCandidates(idx, w, 6);
+      if (!fc.length) continue;
+      if (!runOut) { runOut = []; plain(text.slice(last, m.index)); }
+      if (i > pos) runOut.push({ text: chars.slice(pos, i).join('') });
+      runOut.push({ from: w, to: fc[0], kind: 'fuzzy' });
+      i++;
+      pos = i + 1;
+    }
+    if (runOut) {
+      if (pos < n) runOut.push({ text: chars.slice(pos).join('') });
+      out.push(...runOut);
+      last = m.index + run.length;
+    }
+  }
+  plain(text.slice(last));
+  return out;
+}
+
+// 收集要送進 BERT 語意複核的候選片段：
+// 1) 保留字典規則（replace）不動；
+// 2) 以較寬鬆的 CHANGE=2 掃同音字（對應 docs/csc-wasm-eval.md 實測最佳折衷點）＋台灣近音非詞；
+// 3) 每個候選片段附帶前後各 64 字語境與完整同音／近音候選清單。
+const SEMANTIC_CHANGE = 2;
+function collectSemanticTasks(text, rules, idx) {
+  const base = findSuggestions(text, rules, idx, false);
+  const wide = base.flatMap(p => (p.text != null ? homophonePieces(idx, p.text, 'maybe', SEMANTIC_CHANGE) : [p]));
+  const candPieces = wide.flatMap(p => (p.text != null ? fuzzyPieces(idx, p.text) : [p]));
+
+  const texts = candPieces.map(p => p.text ?? p.from);
+  const tasks = [];
+  for (let i = 0; i < candPieces.length; i++) {
+    const p = candPieces[i];
+    if (p.text != null || p.kind === 'replace') continue;
+    let left = '';
+    for (let j = i - 1; j >= 0 && left.length < 64; j--) left = texts[j] + left;
+    if (left.length > 64) left = left.slice(left.length - 64);
+    let right = '';
+    for (let j = i + 1; j < texts.length && right.length < 64; j++) right += texts[j];
+    if (right.length > 64) right = right.slice(0, 64);
+
+    const ln = [...p.from].length;
+    const seen = new Set([p.from]);
+    const cands = [p.from];
+    const addCand = w => {
+      if (!w || seen.has(w) || [...w].length !== ln) return;
+      seen.add(w);
+      cands.push(w);
+    };
+    addCand(p.to);
+    for (const w of candidates(idx, p.from, p.to, 8, left, right)) addCand(w);
+    for (const w of fuzzyCandidates(idx, p.from, 6)) addCand(w);
+    if (cands.length > 1) tasks.push({ id: i, left, from: p.from, right, cands: cands.slice(0, 12) });
+  }
+  return { pieces: candPieces, tasks };
+}
+
+// 依 BERT 對數機率差（logP(best) - logP(orig)）重排候選、升級高信心建議、濾掉誤標。
+// 門檻依據 docs/csc-wasm-eval.md 全公報實測：semanticDiff=6（誤標 1.30 處/千字）、maybeDiff=2（2.58 處/千字）。
+function applySemanticScores(candPieces, scoreList, { semanticDiff = 6, maybeDiff = 2 } = {}) {
+  const scoreMap = new Map(scoreList.map(r => [r.id, r.scores]));
+  const out = candPieces.map((p, i) => {
+    if (p.text != null || p.kind === 'replace') return p;
+    const sc = scoreMap.get(i);
+    if (!sc || sc[p.from] == null) return p.kind === 'fuzzy' ? { text: p.from } : p;
+    const origSc = sc[p.from];
+    const ranked = Object.keys(sc).filter(c => c !== p.from).sort((a, b) => sc[b] - sc[a]);
+    if (!ranked.length) return { text: p.from };
+    const best = ranked[0];
+    const diff = sc[best] - origSc;
+    if (diff >= semanticDiff) return { from: p.from, to: best, kind: 'semantic', cands: ranked.slice(0, 6) };
+    if (p.kind === 'homophone' && diff >= 0) return { from: p.from, to: best, kind: 'homophone', cands: ranked.slice(0, 6) };
+    if (diff >= maybeDiff) return { from: p.from, to: best, kind: 'maybe', cands: ranked.slice(0, 6) };
+    return { text: p.from };
+  });
+  return mergePieces(out);
+}
+
+export { findSuggestions, joinPieces, candidates, contextWord, mergePieces, fuzzyPieces, collectSemanticTasks, applySemanticScores };
 
 if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
@@ -136,12 +238,18 @@ if (typeof document !== 'undefined') {
     if (handed != null) localStorage.removeItem('proofread-input');
   } catch {}
   if (handed != null) input.value = handed;
-  ready.then(d => { dict = d; status.textContent = '字典已載入'; $('check').disabled = false; if (handed) $('check').click(); },
-    e => { status.textContent = `字典載入失敗：${e.message}`; });
+  ready.then(d => {
+    dict = d;
+    status.textContent = '字典已載入';
+    $('check').disabled = false;
+    $('semantic').disabled = false;
+    if (handed) $('check').click();
+  }, e => { status.textContent = `字典載入失敗：${e.message}`; });
 
   function render() {
     pop.hidden = true;
     textIndex.clear();
+    const kindLabels = { replace: '字典規則', homophone: '同音字', semantic: '語意建議（BERT）', maybe: '可能是錯字' };
     view.replaceChildren(...pieces.map((p, i) => {
       if (p.text != null) { const t = document.createTextNode(p.text); textIndex.set(t, i); return t; }
       const b = document.createElement('button');
@@ -150,13 +258,16 @@ if (typeof document !== 'undefined') {
       b.textContent = p.from;
       b.title = `建議：${p.to}`;
       b.setAttribute('aria-label', `${p.from}，建議改為 ${p.to}`);
-      b.onclick = () => openPop(b.getBoundingClientRect(), { replace: '字典規則', homophone: '同音字', maybe: '可能是同音字' }[p.kind],
-        p.kind !== 'replace' ? candidates(dict.idx, p.from, p.to, 6, neighbor(i - 1), neighbor(i + 1)) : [p.to], w => resolve(i, w), () => resolve(i, p.from));
+      b.onclick = () => {
+        const opts = p.kind === 'replace' ? [p.to]
+          : (p.cands?.length ? p.cands : candidates(dict.idx, p.from, p.to, 6, neighbor(i - 1), neighbor(i + 1)));
+        openPop(b.getBoundingClientRect(), kindLabels[p.kind] || '建議', opts, w => resolve(i, w), () => resolve(i, p.from));
+      };
       return b;
     }));
     const left = pieces.filter(p => p.text == null).length;
     status.textContent = `${left ? `${left} 個可能的錯字（點標色字詞查看建議）` : '沒有待處理的建議'}；選取任何 1–4 個中文字可看同音候選字`;
-    $('acceptAll').disabled = !pieces.some(p => p.kind === 'replace' || p.kind === 'homophone');
+    $('acceptAll').disabled = !pieces.some(p => p.kind === 'replace' || p.kind === 'homophone' || p.kind === 'semantic');
   }
 
   let onIgnore = null;
@@ -190,13 +301,170 @@ if (typeof document !== 'undefined') {
     (errs[errBefore] || errs[errBefore - 1])?.focus();
   }
 
+  let bertWorker = null;
+  let bertReady = false;
+  let bertLoadPromise = null;
+  let bertJobSeq = 0;
+  let activeBertJob = 0;
+  let pendingScore = null;
+
+  function resolveBertUrl() {
+    const raw = new URLSearchParams(location.search).get('bertUrl');
+    if (!raw) return null;
+    try {
+      const u = new URL(raw, location.href);
+      if (u.protocol === 'https:' || u.origin === location.origin) return u.href;
+    } catch {}
+    return null;
+  }
+
+  function ensureBertWorker() {
+    if (bertWorker) return bertWorker;
+    bertWorker = new Worker('bert-worker.js', { type: 'module' });
+    bertWorker.onmessage = e => {
+      const msg = e.data || {};
+      if (msg.type === 'progress') {
+        if (msg.phase === 'download') {
+          const mb = (msg.loaded / 1e6).toFixed(1);
+          const pct = msg.total ? `（${Math.round((msg.loaded / msg.total) * 100)}%）` : '';
+          status.textContent = msg.cached ? '從本機快取載入 BERT 模型…' : `下載 BERT 模型：${mb} MB${pct}`;
+        } else if (msg.phase === 'init') {
+          status.textContent = msg.message || '初始化語意模型…';
+        } else if (msg.phase === 'score' && msg.jobId === activeBertJob) {
+          status.textContent = `語意分析中 ${msg.done} / ${msg.total}…`;
+        }
+      } else if (msg.type === 'result' && pendingScore && msg.jobId === pendingScore.jobId) {
+        const { resolve } = pendingScore;
+        pendingScore = null;
+        resolve(msg.scores);
+      } else if (msg.type === 'cancelled' && pendingScore && msg.jobId === pendingScore.jobId) {
+        const { resolve } = pendingScore;
+        pendingScore = null;
+        resolve(null);
+      } else if (msg.type === 'error' && msg.phase === 'score' && pendingScore && msg.jobId === pendingScore.jobId) {
+        const { reject } = pendingScore;
+        pendingScore = null;
+        reject(new Error(msg.message));
+      }
+    };
+    return bertWorker;
+  }
+
+  function loadBertModel() {
+    if (bertReady) return Promise.resolve();
+    if (bertLoadPromise) return bertLoadPromise;
+    const w = ensureBertWorker();
+    bertLoadPromise = new Promise((res, rej) => {
+      const onMsg = e => {
+        const msg = e.data || {};
+        if (msg.type === 'ready') {
+          w.removeEventListener('message', onMsg);
+          bertReady = true;
+          res(msg);
+        } else if (msg.type === 'error' && (msg.phase === 'load' || msg.phase === 'import')) {
+          w.removeEventListener('message', onMsg);
+          bertLoadPromise = null;
+          rej(new Error(msg.message));
+        }
+      };
+      w.addEventListener('message', onMsg);
+      w.postMessage({ type: 'load', baseUrl: resolveBertUrl() });
+    });
+    return bertLoadPromise;
+  }
+
+  function cancelBertJob() {
+    if (activeBertJob && bertWorker) {
+      bertWorker.postMessage({ type: 'cancel', jobId: activeBertJob });
+      activeBertJob = 0;
+    }
+  }
+
+  $('semantic').onclick = async () => {
+    const btn = $('semantic');
+    btn.disabled = true;
+    try {
+      const { idx, rules } = await ready;
+      const srcText = view.hidden ? input.value : joinPieces(pieces);
+      if (!srcText.trim()) { status.textContent = '請先貼上要檢查的文字'; return; }
+      await loadBertModel();
+      const { pieces: candPieces, tasks } = collectSemanticTasks(srcText, rules, idx);
+      input.hidden = true; view.hidden = false; $('edit').hidden = false; $('check').hidden = true;
+      if (!tasks.length) {
+        pieces = candPieces;
+        render();
+        return;
+      }
+      cancelBertJob();
+      const jobId = ++bertJobSeq;
+      activeBertJob = jobId;
+      status.textContent = `語意分析中 0 / ${tasks.length}…`;
+      const scores = await new Promise((res, rej) => {
+        pendingScore = { jobId, resolve: res, reject: rej };
+        ensureBertWorker().postMessage({ type: 'score', jobId, tasks });
+      });
+      if (!scores || activeBertJob !== jobId) return;
+      activeBertJob = 0;
+      pieces = applySemanticScores(candPieces, scores);
+      render();
+    } catch (err) {
+      status.textContent = `語意檢誤失敗：${err.message}（可使用「匯入 BERT」載入本機 model_int8.onnx 與 vocab.txt）`;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  $('bertFiles').onchange = async e => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (!files.length) return;
+    const onnx = files.find(f => f.name.endsWith('.onnx'));
+    const vocab = files.find(f => f.name.endsWith('.txt'));
+    if (!onnx || !vocab) {
+      status.textContent = '請同時選取 model_int8.onnx 與 vocab.txt 兩個檔案';
+      return;
+    }
+    const btn = $('semantic');
+    btn.disabled = true;
+    status.textContent = '正在讀取並快取本機 BERT 模型…';
+    try {
+      const [modelBuf, vocabText] = await Promise.all([onnx.arrayBuffer(), vocab.text()]);
+      const w = ensureBertWorker();
+      bertReady = false;
+      bertLoadPromise = new Promise((res, rej) => {
+        const onMsg = ev => {
+          const msg = ev.data || {};
+          if (msg.type === 'ready') {
+            w.removeEventListener('message', onMsg);
+            bertReady = true;
+            res(msg);
+          } else if (msg.type === 'error' && msg.phase === 'import') {
+            w.removeEventListener('message', onMsg);
+            bertLoadPromise = null;
+            rej(new Error(msg.message));
+          }
+        };
+        w.addEventListener('message', onMsg);
+        w.postMessage({ type: 'import', modelBuf, vocabText }, [modelBuf]);
+      });
+      await bertLoadPromise;
+      status.textContent = '已匯入並快取本機 BERT 模型，可點「語意檢誤（BERT）」開始分析';
+    } catch (err) {
+      status.textContent = `匯入 BERT 模型失敗：${err.message}`;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
   $('check').onclick = async () => {
+    cancelBertJob();
     const { idx, rules } = await ready;
     pieces = findSuggestions(input.value, rules, idx, $('maybe').checked);
     input.hidden = true; view.hidden = false; $('edit').hidden = false; $('check').hidden = true;
     render();
   };
   $('edit').onclick = () => {
+    cancelBertJob();
     input.value = joinPieces(pieces);
     input.hidden = false; view.hidden = true; $('edit').hidden = true; $('check').hidden = false; pop.hidden = true;
     status.textContent = '';

@@ -4,7 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self';
+    script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net;
+    style-src 'self' 'unsafe-inline';
+    img-src 'self' blob: data:;
+    connect-src 'self' blob: data: https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co;
+    worker-src 'self' blob: https://cdn.jsdelivr.net;
+    object-src 'none'">
   <title>文字檢誤 — 語音轉文字</title>
   <link rel="icon" href="icon-192.png">
   <style>
@@ -18,6 +24,7 @@
     .err:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
     .err.replace { background: rgba(225, 60, 60, .22); background: light-dark(#ffd6d6, rgba(235, 80, 80, .35)); }
     .err.homophone { background: rgba(40, 136, 255, .20); background: light-dark(#d8ebff, rgba(60, 150, 255, .34)); }
+    .err.semantic { background: rgba(145, 75, 240, .20); background: light-dark(#eadbff, rgba(168, 110, 255, .34)); }
     .err.maybe { background: rgba(136, 136, 136, .18); background: light-dark(#e9e9ec, rgba(165, 165, 175, .28)); }
     #pop { position: absolute; background: Canvas; border: 1px solid #8888; border-radius: 6px; padding: .4rem;
       box-shadow: 0 4px 16px #0003; width: max-content; max-width: 90vw; box-sizing: border-box; display: flex; gap: .4rem; align-items: center; }
@@ -32,15 +39,17 @@
 <body>
   <h1>文字檢誤</h1>
   <p>貼上逐字稿，用跟<a href="./">語音轉文字</a>相同的修正字典找出可能的錯字，逐條決定要不要改。文字只在你的瀏覽器處理。</p>
-  <p class="legend"><span><span class="err replace">紅底</span>字典規則（人工審過）</span><span><span class="err homophone">藍底</span>同音字（較不確定）</span><span><span class="err maybe">灰底</span>可能是同音字（常誤標，不算進全部接受）</span></p>
+  <p class="legend"><span><span class="err replace">紅底</span>字典規則（人工審過）</span><span><span class="err homophone">藍底</span>同音字（較不確定）</span><span><span class="err semantic">紫底</span>語意建議（BERT 模型）</span><span><span class="err maybe">灰底</span>可能是錯字（常誤標，不算進全部接受）</span></p>
   <div class="bar">
     <button id="check" disabled>檢查</button>
     <label><input id="maybe" type="checkbox" checked> 多找可能的錯字</label>
+    <button id="semantic" disabled title="使用本機 WASM 繁中 BERT 模型依上下文重排與過濾誤標（首次約下載 120 MB）">語意檢誤（BERT）</button>
     <button id="edit" hidden>回到編輯</button>
     <button id="acceptAll" disabled>全部接受</button>
     <button id="copy">複製</button>
     <button id="download">下載 .txt</button>
     <label>匯入 <input id="file" type="file" accept=".txt,.srt,.vtt,text/plain"></label>
+    <label title="選取本機 model_int8.onnx 與 vocab.txt 離線使用">匯入 BERT <input id="bertFiles" type="file" multiple accept=".onnx,.txt"></label>
     <span id="status" role="status"></span>
   </div>
   <textarea id="input" aria-label="要檢查的文字" placeholder="在這裡貼上文字…"></textarea>
