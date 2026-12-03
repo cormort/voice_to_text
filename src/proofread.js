@@ -230,7 +230,11 @@ function confusionPieces(text) {
 // 2) 以較寬鬆的 CHANGE=2 掃同音字（對應 docs/csc-wasm-eval.md 實測最佳折衷點）＋台灣近音非詞＋語意易混淆詞；
 // 3) 每個候選片段附帶前後各 64 字語境與完整同音／近音候選清單。
 const SEMANTIC_CHANGE = 2;
-function collectSemanticTasks(text, rules, idx) {
+// fuzzy 任務的實驗性篩選（預設 0＝全部保留）：
+//   fuzzyMinFreq：至少一個近音候選詞頻 ≥ N 才送 BERT；fuzzyPerFrom：同一個 2 字片段最多送 N 次。
+// 公報實測 fuzzyMinFreq=40 少送約 30% 任務、IVOD 400 對已知修正全留；
+// 100 少送約 40%、誤標 1.91→1.55 處/千字，但少 1 個已知修正。
+function collectSemanticTasks(text, rules, idx, { fuzzyMinFreq = 0, fuzzyPerFrom = 0 } = {}) {
   const base = findSuggestions(text, rules, idx, false);
   const wide = base.flatMap(p => (p.text != null ? homophonePieces(idx, p.text, 'maybe', SEMANTIC_CHANGE) : [p]));
   const fuzzy = wide.flatMap(p => (p.text != null ? fuzzyPieces(idx, p.text) : [p]));
@@ -238,9 +242,21 @@ function collectSemanticTasks(text, rules, idx) {
 
   const texts = candPieces.map(p => p.text ?? p.from);
   const tasks = [];
+  const fuzzySeen = new Map();
   for (let i = 0; i < candPieces.length; i++) {
     const p = candPieces[i];
     if (p.text != null || p.kind === 'replace') continue;
+    if (p.kind === 'fuzzy') {
+      if (fuzzyMinFreq > 0) {
+        const best = Math.max(0, ...(p.fuzzyCands || []).map(w => idx.freq.get(w) || 0));
+        if (best < fuzzyMinFreq) continue;
+      }
+      if (fuzzyPerFrom > 0) {
+        const n = fuzzySeen.get(p.from) || 0;
+        if (n >= fuzzyPerFrom) continue;
+        fuzzySeen.set(p.from, n + 1);
+      }
+    }
     let left = '';
     for (let j = i - 1; j >= 0 && left.length < 64; j--) left = texts[j] + left;
     if (left.length > 64) left = left.slice(left.length - 64);
@@ -390,6 +406,13 @@ if (typeof document !== 'undefined') {
     return null;
   }
 
+  // 實驗用開關（預設 0＝跟原本一樣）：?fuzzyMinFreq=100&fuzzyPerFrom=2
+  function semanticTaskOptions() {
+    const q = new URLSearchParams(location.search);
+    const num = key => Math.max(0, Math.floor(Number(q.get(key)) || 0));
+    return { fuzzyMinFreq: num('fuzzyMinFreq'), fuzzyPerFrom: num('fuzzyPerFrom') };
+  }
+
   function ensureBertWorker() {
     if (bertWorker) return bertWorker;
     bertWorker = new Worker('bert-worker.js', { type: 'module' });
@@ -485,7 +508,7 @@ if (typeof document !== 'undefined') {
       // 先讓「分析候選片段…」畫出來，再做同步的候選收集（長逐字稿可能幾百毫秒）
       status.textContent = '分析候選片段…';
       await new Promise(r => setTimeout(r, 0));
-      const { pieces: candPieces, tasks } = collectSemanticTasks(srcText, rules, idx);
+      const { pieces: candPieces, tasks } = collectSemanticTasks(srcText, rules, idx, semanticTaskOptions());
       input.hidden = true; view.hidden = false; $('edit').hidden = false; $('check').hidden = true;
       if (!tasks.length) {
         pieces = applySemanticScores(candPieces, []);

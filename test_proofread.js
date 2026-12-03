@@ -93,6 +93,18 @@ const noTasks = collectSemanticTasks('今天天氣很好，我們去公園散步
 assert.deepStrictEqual(noTasks.tasks, []);
 assert.strictEqual(joinPieces(applySemanticScores(noTasks.pieces, [])), '今天天氣很好，我們去公園散步。');
 
+// fuzzy 任務的實驗性篩選（預設 0＝全部保留）：詞頻門檻與同片段次數上限
+const fuzzyFroms = r => r.tasks.filter(t => r.pieces[t.id].kind === 'fuzzy').map(t => t.from);
+const fuzzyText = '立法院第11屆第4會期';
+assert.deepStrictEqual(fuzzyFroms(collectSemanticTasks(fuzzyText, rules, idx)), ['屆第']);
+assert.deepStrictEqual(fuzzyFroms(collectSemanticTasks(fuzzyText, rules, idx, { fuzzyMinFreq: 1e9 })), []);
+assert.deepStrictEqual(fuzzyFroms(collectSemanticTasks(fuzzyText, rules, idx, { fuzzyMinFreq: 1 })), ['屆第']);
+const fuzzyTwice = '第1屆第2屆第3屆';
+const twice = collectSemanticTasks(fuzzyTwice, rules, idx);
+assert.strictEqual(fuzzyFroms(twice).length, 2);
+assert.strictEqual(fuzzyFroms(collectSemanticTasks(fuzzyTwice, rules, idx, { fuzzyPerFrom: 1 })).length, 1);
+assert.strictEqual(joinPieces(collectSemanticTasks(fuzzyText, rules, idx, { fuzzyMinFreq: 1e9 }).pieces), fuzzyText);
+
 // BERT WordPiece tokenizer
 const miniVocab = buildVocab(['[PAD]', '[UNK]', '[CLS]', '[SEP]', '[MASK]', '多', '名', '立', '委', '財', '政', 'tv', '##bs'].join('\n'));
 assert.deepStrictEqual(encode(miniVocab, '多名TVBS'), [5, 6, 11, 12]);
