@@ -230,11 +230,31 @@ function confusionPieces(text) {
 // 2) 以較寬鬆的 CHANGE=2 掃同音字（對應 docs/csc-wasm-eval.md 實測最佳折衷點）＋台灣近音非詞＋語意易混淆詞；
 // 3) 每個候選片段附帶前後各 64 字語境與完整同音／近音候選清單。
 const SEMANTIC_CHANGE = 2;
-// fuzzy 任務的實驗性篩選（預設 0＝全部保留）：
+// fuzzy 任務的篩選（預設 fuzzyMinFreq=40；fuzzyPerFrom=0＝不限次數）：
 //   fuzzyMinFreq：至少一個近音候選詞頻 ≥ N 才送 BERT；fuzzyPerFrom：同一個 2 字片段最多送 N 次。
-// 公報實測 fuzzyMinFreq=40 少送約 30% 任務、IVOD 400 對已知修正全留；
-// 100 少送約 40%、誤標 1.91→1.55 處/千字，但少 1 個已知修正。
-function collectSemanticTasks(text, rules, idx, { fuzzyMinFreq = 0, fuzzyPerFrom = 0 } = {}) {
+// 2026-12 全量公報＋300 句 IVOD：40 少送約 30% 任務、已知修正不變；
+// 100 少送約 40%、誤標更低，但會少 1 個已知修正。
+const DEFAULT_FUZZY_MIN_FREQ = 40;
+function filterSemanticTasks(pieces, tasks, idx, { fuzzyMinFreq = 0, fuzzyPerFrom = 0 } = {}) {
+  if (!fuzzyMinFreq && !fuzzyPerFrom) return tasks;
+  const fuzzySeen = new Map();
+  return tasks.filter(task => {
+    const p = pieces[task.id];
+    if (p.kind !== 'fuzzy') return true;
+    if (fuzzyMinFreq > 0) {
+      const best = Math.max(0, ...(p.fuzzyCands || []).map(w => idx.freq.get(w) || 0));
+      if (best < fuzzyMinFreq) return false;
+    }
+    if (fuzzyPerFrom > 0) {
+      const n = fuzzySeen.get(p.from) || 0;
+      if (n >= fuzzyPerFrom) return false;
+      fuzzySeen.set(p.from, n + 1);
+    }
+    return true;
+  });
+}
+
+function collectSemanticTasks(text, rules, idx, { fuzzyMinFreq = DEFAULT_FUZZY_MIN_FREQ, fuzzyPerFrom = 0 } = {}) {
   const base = findSuggestions(text, rules, idx, false);
   const wide = base.flatMap(p => (p.text != null ? homophonePieces(idx, p.text, 'maybe', SEMANTIC_CHANGE) : [p]));
   const fuzzy = wide.flatMap(p => (p.text != null ? fuzzyPieces(idx, p.text) : [p]));
@@ -242,21 +262,9 @@ function collectSemanticTasks(text, rules, idx, { fuzzyMinFreq = 0, fuzzyPerFrom
 
   const texts = candPieces.map(p => p.text ?? p.from);
   const tasks = [];
-  const fuzzySeen = new Map();
   for (let i = 0; i < candPieces.length; i++) {
     const p = candPieces[i];
     if (p.text != null || p.kind === 'replace') continue;
-    if (p.kind === 'fuzzy') {
-      if (fuzzyMinFreq > 0) {
-        const best = Math.max(0, ...(p.fuzzyCands || []).map(w => idx.freq.get(w) || 0));
-        if (best < fuzzyMinFreq) continue;
-      }
-      if (fuzzyPerFrom > 0) {
-        const n = fuzzySeen.get(p.from) || 0;
-        if (n >= fuzzyPerFrom) continue;
-        fuzzySeen.set(p.from, n + 1);
-      }
-    }
     let left = '';
     for (let j = i - 1; j >= 0 && left.length < 64; j--) left = texts[j] + left;
     if (left.length > 64) left = left.slice(left.length - 64);
@@ -278,7 +286,7 @@ function collectSemanticTasks(text, rules, idx, { fuzzyMinFreq = 0, fuzzyPerFrom
     for (const w of p.fuzzyCands || fuzzyCandidates(idx, p.from, 6)) addCand(w);
     if (cands.length > 1) tasks.push({ id: i, left, from: p.from, right, cands: cands.slice(0, 12) });
   }
-  return { pieces: candPieces, tasks };
+  return { pieces: candPieces, tasks: filterSemanticTasks(candPieces, tasks, idx, { fuzzyMinFreq, fuzzyPerFrom }) };
 }
 
 // 依 BERT 對數機率差（logP(best) - logP(orig)）重排候選、升級高信心建議、濾掉誤標。
@@ -303,7 +311,7 @@ function applySemanticScores(candPieces, scoreList, { semanticDiff = 6, maybeDif
   return mergePieces(out);
 }
 
-export { findSuggestions, joinPieces, candidates, contextWord, mergePieces, fuzzyPieces, collectSemanticTasks, applySemanticScores };
+export { findSuggestions, joinPieces, candidates, contextWord, mergePieces, fuzzyPieces, filterSemanticTasks, collectSemanticTasks, applySemanticScores };
 
 if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
@@ -406,11 +414,17 @@ if (typeof document !== 'undefined') {
     return null;
   }
 
-  // 實驗用開關（預設 0＝跟原本一樣）：?fuzzyMinFreq=100&fuzzyPerFrom=2
+  // 預設 fuzzyMinFreq=40、fuzzyPerFrom=0；可用 ?fuzzyMinFreq=0 關閉、?fuzzyPerFrom=N 限次數
   function semanticTaskOptions() {
     const q = new URLSearchParams(location.search);
-    const num = key => Math.max(0, Math.floor(Number(q.get(key)) || 0));
-    return { fuzzyMinFreq: num('fuzzyMinFreq'), fuzzyPerFrom: num('fuzzyPerFrom') };
+    const num = (key, fallback) => {
+      const raw = q.get(key);
+      return raw == null || raw === '' ? fallback : Math.max(0, Math.floor(Number(raw) || 0));
+    };
+    return {
+      fuzzyMinFreq: num('fuzzyMinFreq', DEFAULT_FUZZY_MIN_FREQ),
+      fuzzyPerFrom: num('fuzzyPerFrom', 0),
+    };
   }
 
   function ensureBertWorker() {

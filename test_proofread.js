@@ -96,13 +96,15 @@ assert.strictEqual(joinPieces(applySemanticScores(noTasks.pieces, [])), '今天�
 // fuzzy 任務的實驗性篩選（預設 0＝全部保留）：詞頻門檻與同片段次數上限
 const fuzzyFroms = r => r.tasks.filter(t => r.pieces[t.id].kind === 'fuzzy').map(t => t.from);
 const fuzzyText = '立法院第11屆第4會期';
-assert.deepStrictEqual(fuzzyFroms(collectSemanticTasks(fuzzyText, rules, idx)), ['屆第']);
+// 預設 fuzzyMinFreq=40：屆第 的近音候選詞頻都不到 40，預設不會送 BERT
+assert.deepStrictEqual(fuzzyFroms(collectSemanticTasks(fuzzyText, rules, idx)), []);
+assert.deepStrictEqual(fuzzyFroms(collectSemanticTasks(fuzzyText, rules, idx, { fuzzyMinFreq: 0 })), ['屆第']);
 assert.deepStrictEqual(fuzzyFroms(collectSemanticTasks(fuzzyText, rules, idx, { fuzzyMinFreq: 1e9 })), []);
 assert.deepStrictEqual(fuzzyFroms(collectSemanticTasks(fuzzyText, rules, idx, { fuzzyMinFreq: 1 })), ['屆第']);
 const fuzzyTwice = '第1屆第2屆第3屆';
-const twice = collectSemanticTasks(fuzzyTwice, rules, idx);
+const twice = collectSemanticTasks(fuzzyTwice, rules, idx, { fuzzyMinFreq: 0 });
 assert.strictEqual(fuzzyFroms(twice).length, 2);
-assert.strictEqual(fuzzyFroms(collectSemanticTasks(fuzzyTwice, rules, idx, { fuzzyPerFrom: 1 })).length, 1);
+assert.strictEqual(fuzzyFroms(collectSemanticTasks(fuzzyTwice, rules, idx, { fuzzyMinFreq: 0, fuzzyPerFrom: 1 })).length, 1);
 assert.strictEqual(joinPieces(collectSemanticTasks(fuzzyText, rules, idx, { fuzzyMinFreq: 1e9 }).pieces), fuzzyText);
 
 // BERT WordPiece tokenizer

@@ -194,26 +194,54 @@
 
 ## 7. fuzzy 任務篩選 A/B（2026-12-03）
 
-`collectSemanticTasks` 送進 BERT 的任務以 fuzzy（近音非詞）佔多數（本抽樣 441/619 = 71%）；乾淨公報上很多是跨詞、人名、日期碎片（`屆第→接地`、`時至→實質`、`人及→人際`），BERT 會濾掉，但仍要付一次推論。新增兩個**預設關閉**的篩選參數：
+`collectSemanticTasks` 送進 BERT 的任務以 fuzzy（近音非詞）佔多數；乾淨公報上很多是跨詞、人名、日期碎片（`屆第→接地`、`時至→實質`、`人及→人際`），BERT 會濾掉，但仍要付一次推論。2026-12-03 起預設：
 
-- `fuzzyMinFreq=N`：近音候選中至少一個詞頻 ≥ N 才送 BERT。
-- `fuzzyPerFrom=N`：同一個 2 字片段最多送 N 次（每段文字分開計）。
+- `fuzzyMinFreq=40`：近音候選中至少一個詞頻 ≥ 40 才送 BERT（`?fuzzyMinFreq=0` 可關閉）。
+- `fuzzyPerFrom=0`：同一個 2 字片段不限次數（`?fuzzyPerFrom=N` 可限制）。
 
-檢誤頁可直接用網址參數實驗：`proofread.html?fuzzyMinFreq=40`（保守）或 `=100`（積極）；預設 0＝全部保留，行為不變。
+檢誤頁可直接用網址參數實驗：`proofread.html?fuzzyMinFreq=100`（積極）或 `=0`（全量）。
+
+### 7.1 500 行抽樣（門檻掃描）
 
 **設定**：BERT-base FP32（MPS；網頁版 int8 餘弦相似度 0.998）、`semanticDiff=6 / maybeDiff=2`；公報均勻抽 500 行（30,407 字）、`clean-zh` 均勻抽 500 句（8,778 字）、`eval/asr-noisy.json` 三引擎；IVOD 已知錯誤從 `data/ivod/*/pairs.json` 均勻抽 400 對（1,178 對中），以「全部接受後與參考句的編輯距離」判斷原本的修正是否保留。
 
 | 篩選 | 公報任務 | 公報誤標（語意＋可能，處/千字） | clean 誤標（處/千字） | whisper_live / single / sensevoice | IVOD 保留修正 |
 |---|---:|---:|---:|---|---:|
-| 無（預設） | 619 | 1.91 | 1.14 | 372 / 167 / 60 | 82/82 |
-| **`fuzzyMinFreq=40`** | **432** | **1.71** | **1.03** | **372 / 167 / 60** | **82/82** |
+| 無 | 619 | 1.91 | 1.14 | 372 / 167 / 60 | 82/82 |
+| **`fuzzyMinFreq=40`（預設）** | **432** | **1.71** | **1.03** | **372 / 167 / 60** | **82/82** |
 | `fuzzyMinFreq=50` | 421 | 1.71 | 1.03 | 372 / 167 / 60 | 81/82 |
 | `fuzzyMinFreq=100` | 372 | 1.55 | 0.91 | 372 / 167 / 60 | 81/82 |
 | `fuzzyMinFreq=300` | 280 | 1.38 | 0.91 | 372 / 167 / 60 | 80/82 |
 | `fuzzyPerFrom=1` | 506 | 1.71 | 1.03 | 372 / 167 / 60 | 82/82 |
 
 - 字典基準（無 BERT）三引擎為 383 / 177 / 61；BERT 全量為 372 / 167 / 60。
-- `fuzzyMinFreq=40` 是保守點：少送 30% 任務、誤標 1.91→1.71，IVOD 400 對已知修正 **82/82 全留**。
-- `fuzzyMinFreq=100` 是積極點：少送 40%、誤標降到 1.55，但 IVOD 少 1 個修正（`在邊預算→在編預算`）。
-- `fuzzyPerFrom` 在此抽樣幾乎無效（同一段文字內同片段很少重複）；若要再用，建議先跑 6.1 的 300 句評估。
-- 這是 **FP32 + 抽樣** 的 A/B；要改預設值前，應在 6.1 的 300 句 IVOD 與全量公報上重跑，確認 `m≥6` 誤標與蒸餾學生 CER 不退步。
+- 40 是保守點：少送 30% 任務、誤標 1.91→1.71，IVOD 400 對已知修正 **82/82 全留**。
+- 100 是積極點：少送 40%、誤標降到 1.55，但 IVOD 少 1 個修正（`在邊預算→在編預算`）。
+- `fuzzyPerFrom` 在此抽樣幾乎無效（同一段文字內同片段很少重複）。
+
+### 7.2 全量公報＋300 句 IVOD 確認
+
+用 `scripts/eval_semantic_tasks.mjs --full-gazette` 重跑（BERT-base FP32 MPS；公報 1,548,103 字元、300 句 IVOD 取 `data/finetune/sv_all/test.jsonl` 六場各 50 句）：
+
+| 項目 | `fuzzyMinFreq=0` | `fuzzyMinFreq=40` |
+|---|---:|---:|
+| 公報任務 | 31,093 | 20,997（-32%） |
+| 公報誤標（語意＋可能，處/千字元） | 1.54 | **1.36** |
+| 公報 semantic／maybe | 623／1,761 | 562／1,540 |
+| clean 誤標（處/千字元） | 1.02 | **0.91** |
+| 300 句 IVOD 編輯距離（字典 6,529） | 6,520 | **6,520** |
+| whisper_live / single / sensevoice | 372 / 167 / 60 | **372 / 167 / 60** |
+
+另以一份 62,923 字的真實逐字稿（`proofread.txt`）實測：任務 1,826→1,198（-34%）、建議 343→317；消失的 26 條中 24 條是灰底、2 條紫底（`八則→把著`、`莊任→撞人`）經人工看皆為誤判，沒有真修正被丟掉。
+
+**結論**：40 在 300 句 IVOD 與三引擎 ASR 上沒有退步，全量公報誤標下降約 12%、任務少 32%，因此設為預設；`fuzzyPerFrom` 維持 0。要更積極可手動加 `?fuzzyMinFreq=100`，但會少掉少數已知修正。
+
+**重現**：
+
+```bash
+node scripts/eval_semantic_tasks.mjs                    # 抽樣（約 1 分鐘）
+node scripts/eval_semantic_tasks.mjs --full-gazette      # 全量（BERT 約 10 分鐘）
+node scripts/eval_semantic_tasks.mjs --text path/to.txt  # 額外文字 0 vs 40
+```
+
+需要有 `transformers`／`torch` 的 Python（預設 `data/bbvenv/bin/python`，否則 `python3`）；沒有 `data/finetune/sv_all/test.jsonl` 時會退回 `data/ivod/*/pairs.json`，兩者都沒有就自動略過 IVOD 段。
