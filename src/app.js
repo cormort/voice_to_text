@@ -1011,10 +1011,15 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   // blob: URL，所以這是它既有支援的形式。
   async function fetchVoskPackage(url) {
     let cache = null;
-    try {
-      cache = await caches.open(VOSK_CACHE);
-    } catch (error) {
-      console.warn('Cache Storage unavailable:', error);
+    if (typeof caches !== 'undefined') {
+      try {
+        cache = await Promise.race([
+          caches.open(VOSK_CACHE),
+          new Promise(r => setTimeout(() => r(null), 1500)),
+        ]);
+      } catch (error) {
+        console.warn('Cache Storage unavailable:', error);
+      }
     }
 
     if (cache) {
@@ -1144,10 +1149,15 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   // ponytail: 快取失敗（配額不足、非安全環境）就退回純下載，功能不受影響。
   async function fetchSherpaPackage(url) {
     let cache = null;
-    try {
-      cache = await caches.open(SHERPA_CACHE);
-    } catch (error) {
-      console.warn('Cache Storage unavailable:', error);
+    if (typeof caches !== 'undefined') {
+      try {
+        cache = await Promise.race([
+          caches.open(SHERPA_CACHE),
+          new Promise(r => setTimeout(() => r(null), 1500)),
+        ]);
+      } catch (error) {
+        console.warn('Cache Storage unavailable:', error);
+      }
     }
 
     if (cache) {

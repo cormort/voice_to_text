@@ -121,6 +121,20 @@ export function createSenseVoiceEngine(ctx) {
     return bytes;
   }
 
+  // 部分瀏覽器（或 Cache Storage 鎖死時）caches.open() 會永遠掛起，加 1.5 秒逾時保底，逾時直接退回純下載。
+  async function openCacheSafe(name, ms = 1500) {
+    if (typeof caches === 'undefined') return null;
+    try {
+      return await Promise.race([
+        caches.open(name),
+        new Promise(r => setTimeout(() => r(null), ms)),
+      ]);
+    } catch (error) {
+      console.warn('Cache Storage unavailable:', error);
+      return null;
+    }
+  }
+
   // 回傳 { buffer, fresh }：fresh＝這次真的從網路下載（才需要申請持久儲存）
   async function fetchPackage(v, cache) {
     const url = v.dir + DATA_FILE;
@@ -169,8 +183,7 @@ export function createSenseVoiceEngine(ctx) {
       el.senseVoiceStatus.className = 'model-status';
       let glueUrls = [];
       try {
-        let cache = null;
-        try { cache = await caches.open(v.cache); } catch (error) { console.warn('Cache Storage unavailable:', error); }
+        const cache = await openCacheSafe(v.cache);
         let model = v.model;
         if (variant === 'custom') {
           const hit = cache && await cache.match(CUSTOM_DIR + 'model.txt');
