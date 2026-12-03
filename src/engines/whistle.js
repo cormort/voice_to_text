@@ -117,10 +117,15 @@ function setWhistleProgress(loaded, total) {
 
 async function fetchWhistleModel(url) {
   let cache = null;
-  try {
-    cache = await caches.open(WHISTLE_CACHE);
-  } catch (error) {
-    console.warn('Cache Storage unavailable:', error);
+  if (typeof caches !== 'undefined') {
+    try {
+      cache = await Promise.race([
+        caches.open(WHISTLE_CACHE),
+        new Promise(r => setTimeout(() => r(null), 1500)),
+      ]);
+    } catch (error) {
+      console.warn('Cache Storage unavailable:', error);
+    }
   }
 
   if (cache) {
