@@ -10,6 +10,7 @@
 - **算力不是瓶頸。** 在 Colab T4 上，10 epoch 只要約 11 分鐘。這台 Mac（M4）不用來訓練：FunASR 是照 CUDA 寫的，而且這裡的網路連 torch 都裝不起來。
 - **授權是最大的阻礙。** IVOD 的著作權聲明寫「僅供個人、非商業用途之使用」。要把模型公開放到 HF、讓網站使用之前，應該先向立法院確認。
 - **蒸餾比較有效（第 10 節）**：讓 BlackBear 標 32 h 沒有公報的 IVOD 音訊，學生 SenseVoice 的 CER 從 **29.16 % 降到 26.67 %**，6 場測試會議全部進步，專有名詞寫對的比例從 43 % 升到 59 %。因為授權，這個模型只能個人使用：用網站的「匯入模型檔」從本機載入，不放上 HF。
+- **48 MB 的 BlackBear-Flash 起點偏低（第 11 節）**：上游原版在同一測試集 CER **31.54 %**，六場全輸 SenseVoice，連 63 MB 的 zipformer 都略勝。要靠蒸餾追上 SenseVoice 蒸餾版（26.40 %）得降 5.1 個百分點，期望值應壓在 28 % 附近。優點是 CPU RTF 0.007，快約 5 倍。
 - **建議：** 現在不要換掉網站的模型。改善只有 1–2 個百分點，而且主要是輸出風格的差異，現有的字典矯正就能處理大部分。要讓模型真正學會專有名詞和同音字，至少要累積到 **約 10 h 可用資料（約 25 場）**，再拿 2–3 整場會議當測試集重新評估。授權確認之前，資料可以先累積，訓練流程已經準備好了。
 
 ## 1. 資料集
@@ -209,6 +210,55 @@ BlackBear 支援 `hotwords=[...]`，但訓練時一次只給 1–7 個詞、上�
 - **使用方式**：IVOD 只允許個人、非商業使用（第 2 節），所以不放上 HF 或網站預設清單。打包檔放在自己的 Google 雲端硬碟（`sv_distill/run1/import/`），在網站的 SenseVoice 設定按「匯入模型檔」選這兩個檔案，模型只存在那個瀏覽器的快取。
 - **還沒做**：一般國語（非立法院）的退步檢查，例如 Common Voice zh-TW 的測試集；下一輪可加老師熱詞與更多場會議。
 
+## 11. BlackBear-Flash 的上游基準（2026-12-04，本機 M4 實測）
+
+`notebooks/blackbear_flash_distill_colab.ipynb` 打算把同一批老師標註（`labels.jsonl`、7,704 句）蒸餾進 4,764 萬參數的 [BlackBear-Flash-ASR](https://github.com/OpenFormosa/blackbear-flash-asr)（Apache-2.0，匯出成 48 MB int8 ONNX，網站 `src/engines/blackbear.js` 已支援）。微調之前先在本機量它的上游基準，當作要不要花 GPU 的閘門。
+
+測試集與第 3 節相同（6 場、1,348 句、6.28 h），用 PyTorch（CPU，M4）解碼、`scripts/eval_blackbear.py --score` 計分（同一把尺）。
+
+| 模型 | 大小 | CER（1,348 句） | ratio≥0.8（575 句） | 參考無數字（960 句） |
+|---|---|---|---|---|
+| **BlackBear-Flash（上游原版）** | **48 MB** | **31.54 %** | 21.70 % | 30.97 % |
+| zipformer-ctc-small（精簡模式，第 7 節） | 63 MB | 29.81 % | 19.68 % | 27.66 % |
+| SenseVoice（網站現用） | 239 MB | 29.16 % | 18.10 % | 28.71 % |
+| BlackBear-ASR 1.3B（老師，第 8 節） | 5.4 GB | 28.02 % | 16.84 % | 27.32 % |
+| SenseVoice 蒸餾後（第 10 節 run2） | 239 MB | **26.40 %** | 16.44 % | 26.01 % |
+
+| 會議 | Flash 原版 | SenseVoice 原版 |
+|---|---|---|
+| 委員會-11-4-15-21 | 22.89 % | 19.85 % |
+| 委員會-11-4-20-19 | 33.69 % | 30.68 % |
+| 委員會-11-4-22-15 | 32.69 % | 29.48 % |
+| 委員會-11-4-23-15 | 32.17 % | 31.22 % |
+| 委員會-11-4-26-22 | 32.73 % | 30.58 % |
+| 委員會-11-4-35-28 | 29.28 % | 26.97 % |
+
+- **原版是這幾個模型裡最差的**，六場全部輸給 SenseVoice，連 63 MB 的 zipformer 都略勝。
+- **速度很快**：CPU（M4）RTF 0.007，377 分鐘音訊 169 秒解完，比 SenseVoice 的 0.034 快約 5 倍。
+- **不輸出標點**，也沒有數字轉換。計分的 `norm()` 會濾掉標點，所以 CER 不吃虧，但網站要用就得自己補標點。
+- **專有名詞錯得很兇**：國土署→「郭土讀書署」「古圖署」。這是微調最有機會補的部分。
+
+**門檻（微調後要落在哪裡才值得）**：
+
+| ft CER | 判斷 |
+|---|---|
+| > 29.8 % | 連精簡模式都沒贏，Flash 這條線放棄 |
+| 28–29 % | 打贏 zipformer 與 SenseVoice 原版，48 MB 這個格子值得換上去 |
+| < 26.4 % | 真正取代現用模型 |
+
+要追上 SenseVoice 蒸餾版得降 **5.1 個百分點**，而同一批標註在 SenseVoice 上只拿到 **2.76**。期望值應該壓在 28 % 附近，不是 26 % 以下。
+
+**計畫調整**：先直接跑 Colab 微調（T4 約 15 分鐘），把「Flash 能降多少」問出來，再決定第 9 節的老師熱詞重標值不值得花。熱詞只動約 5 % 句子的專有名詞，救不了 5 個百分點的差距，先做有可能白做。
+
+環境（本機，不需要 GPU）：
+
+```
+git clone --depth 1 https://github.com/OpenFormosa/blackbear-flash-asr data/ext/blackbear-flash-asr
+VIRTUAL_ENV=data/bbvenv uv pip install --no-deps -e data/ext/blackbear-flash-asr
+```
+
+權重在 HF `OpenFormosa/blackbear-flash-asr`（gated，填表自動核准）。用 `BlackBearFlash.from_pretrained(...).transcribe_batch()` 解碼測試集、dump 成 `eval_blackbear.py --score` 的格式即可。
+
 ## 檔案
 
 - `scripts/ivod_segments.py`：切句、對齊、輸出 manifest
@@ -216,4 +266,6 @@ BlackBear 支援 `hotwords=[...]`，但訓練時一次只給 1–7 個詞、上�
 - `scripts/sensevoice_export.py`：把微調後的 checkpoint 匯出成 sherpa-onnx int8
 - `scripts/eval_blackbear.py`：用 BlackBear-ASR（MLX）解碼測試集並算 CER（第 8 節）
 - `notebooks/sensevoice_finetune_colab.ipynb`：Colab 上的訓練、匯出、評估流程
+- `scripts/export_blackbear_flash_onnx.py`：把 BlackBear-Flash 匯出成瀏覽器用的 48 MB int8 ONNX（`model_int8.onnx`＋`prompts.json`＋`vocab.json`）
+- `notebooks/blackbear_flash_distill_colab.ipynb`：Colab 上把老師標註蒸餾進 BlackBear-Flash 並匯出 ONNX（第 11 節）
 - 產出的資料在 `data/finetune/`（gitignored）：`manifest.jsonl`、`clipref.json`、`sv/`、`sv.tar`
