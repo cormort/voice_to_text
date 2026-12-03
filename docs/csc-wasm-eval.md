@@ -245,3 +245,33 @@ node scripts/eval_semantic_tasks.mjs --text path/to.txt  # 額外文字 0 vs 40
 ```
 
 需要有 `transformers`／`torch` 的 Python（預設 `data/bbvenv/bin/python`，否則 `python3`）；沒有 `data/finetune/sv_all/test.jsonl` 時會退回 `data/ivod/*/pairs.json`，兩者都沒有就自動略過 IVOD 段。
+
+### 7.3 實作與驗收紀錄（2026-12-03）
+
+**實作**（`main` 上 `1563a85` → `a6a4dca`）：
+
+- `bert-worker.js`：worker script 載入失敗（CDN 被擋等）時 reject 載入 promise、terminate 並重建 worker；模型下載在 `content-length` 可信時先配置剛好大小（120 MB 峰值約少一半）；評分只算每個遮罩位置的 logsumexp，不再為每個位置配置詞表大小的 Float32Array。
+- `src/proofread.js`：預設 `fuzzyMinFreq=40`、`fuzzyPerFrom=0`；`viewEpoch` 防止下載模型期間的「檢查／編輯」被舊分析覆蓋；沒有語意任務時不再留下未複核的 fuzzy／confusion；`fuzzyPieces` 不再重算近音候選。
+- `scripts/eval_semantic_tasks.mjs`＋`.py`：可重跑 0/40/100；`--full-gazette`、`--text`；沒有 IVOD 資料時自動略過。
+- `sw.js` 升至 `stt-shell-v63`。
+
+**測試**（macOS；Node v26.13.1；BERT 評估用 Python 3.12＋torch 2.11＋transformers 5.14，M4 MPS）：
+
+| 指令 | 結果 |
+|---|---|
+| `node test_proofread.js` | ok（含預設 40、fuzzyCands、無任務不留下未複核建議等新斷言） |
+| `node test_replace.js` | 83 checks passed |
+| `node test_homophone.js` | 47 checks passed |
+| `node test_worker_fallback.js` | **17 passed, 0 failed**；BERT 案例 `loads=1→2 disabled=false/false`、無未捕捉例外 |
+| `node scripts/eval_dict.js --check` | 正確文字 **0 / 1,550** 句；公報 **0 / 24,014** 行 |
+| `node tools/ivod-dict-correction-skill/scripts/check_rules.js .` | 58 檔、56,126 行，**0 行被改動** |
+| 完整 CI 套件（`for f in $(grep -oE ... test.yml)`） | **exit 0**；`test_speech_perf` 最長阻塞 <500 ms；`test_whistle_engine`／`test_underdog` fixture 依設計略過 |
+
+**評估**：見 7.2。全量公報 31,093 → 20,997 任務（-32%）、誤標 1.54 → 1.36 處/千字元；300 句 IVOD 編輯距離 6,520 → 6,520（字典 6,529）；三引擎 ASR 372/167/60 不變；`clean-zh` 1.02 → 0.91。另以 62,923 字真實逐字稿實測，任務 1,826 → 1,198、建議 343 → 317，消失的 2 條紫底經人工看皆為誤判。
+
+**上線驗證**（2026-12-03）：
+
+- `main` 已推送至 `a6a4dca`。
+- 線上 Pages 確認 `sw.js` 為 `stt-shell-v63`、`src/proofread.js` 含 `DEFAULT_FUZZY_MIN_FREQ = 40`、`bert-worker.js` 含 `logSumAt`。
+
+**注意**：A/B 使用 FP32 BERT（網頁版 int8 餘弦相似度 0.998）；300 句 IVOD 取自 `data/finetune/sv_all/test.jsonl` 六場各 50 句（參考 24,782 字），與 6.1 的 22,005 字版本抽樣略有差異；公報誤標以總字元（含標點）計。若要再調整預設，應以同一份資料重跑 7.2 的指令。
