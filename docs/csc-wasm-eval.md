@@ -221,7 +221,7 @@
 
 ### 7.2 全量公報＋300 句 IVOD 確認
 
-用 `scripts/eval_semantic_tasks.mjs --full-gazette` 重跑（BERT-base FP32 MPS；公報 1,548,103 字元、300 句 IVOD 取 `data/finetune/sv_all/test.jsonl` 六場各 50 句）：
+用 `scripts/eval_semantic_tasks.mjs --full-gazette` 重跑（BERT-base FP32 MPS；公報 1,548,103 字元（含標點）、300 句 IVOD 取 `data/finetune/sv_all/test.jsonl` 六場各 50 句、參考 24,782 字；與 6.1 的 22,005 字抽樣版本略有差異）：
 
 | 項目 | `fuzzyMinFreq=0` | `fuzzyMinFreq=40` |
 |---|---:|---:|
