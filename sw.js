@@ -1,5 +1,6 @@
 'use strict';
 
+// v68：dict/extra-words.txt 補入萌典臺華口語／臺灣生活詞 19 詞與維基熱門臺灣專名 12 詞，重建 dict/homophones.tsv。
 // v67：新增 BlackBear-Flash 引擎（~48 MB int8 ONNX，原生臺灣國語與臺語寫中文；src/blackbear-dsp.js、src/engines/blackbear.js、blackbear-flash-worker.js）。
 // v66：TVBS 新聞直播與台灣新聞 RSS 實測補詞（24 個自訂詞＋11 條 3–5 字規則），重建 dict/homophones.tsv。
 // v65：SenseVoice／Whistle／Vosk／sherpa 的 caches.open() 補上 1.5 秒逾時保底，避免 Cache Storage 卡死時永遠停在載入中。
@@ -53,7 +54,7 @@
 // 而瀏覽器只會比對 sw.js 本身的位元來決定要不要更新 SW —— 只改 worker 不改 sw.js 的話，
 // install 不會重跑、cache.addAll 不會重抓，既有使用者會永遠拿到舊 worker。
 // 升版名同時讓 activate 的清快取邏輯把舊 shell 砍掉。
-const CACHE = 'stt-shell-v67';
+const CACHE = 'stt-shell-v68';
 // 只清「自己的」外殼快取版本。transformers-cache（Whisper 模型）與
 // sherpa-onnx-model-v1（sherpa 的 .data）是模型快取，砍掉會讓使用者重新下載數百 MB，
 // 所以用前綴比對而不是「除了 CACHE 以外全刪」。
