@@ -66,6 +66,10 @@ assert.strictEqual(applyRules(real, '網頁版去世別化與去識頻化的工�
 assert.strictEqual(applyRules(real, '臺東縣政府指事處與金門縣組機處'), '臺東縣政府主計處與金門縣主計處');
 assert.strictEqual(applyRules(real, '稽核通知申付表與財產徵減表、少描彈'), '稽核通知聲復表與財產增減表、掃描檔');
 assert.strictEqual(applyRules(real, '第一次最加減與第二次最加檢預算'), '第一次追加減與第二次追加減預算');
+// TVBS 新聞直播實測（2026-12-03）收的規則
+assert.strictEqual(applyRules(real, '低中害飲食可降低自癌因子與致癌肌轉'), '地中海飲食可降低致癌因子與致癌機轉');
+assert.strictEqual(applyRules(real, '胃底線與胃息藥的追蹤'), '胃底腺與胃息肉的追蹤');
+assert.strictEqual(applyRules(real, '死悲單字會影響質壓發展，新學策與評良方式重視同整分析與同整應用'), '死背單字會影響職涯發展，新學測與評量方式重視統整分析與統整應用');
 // 正常詞不能被換
 // 試行與本輪因為會跨詞誤觸或為正常詞而不收的：長官光臨、景觀管理、宣佈會議、主動知會、通情達理、打樁機、審核時間…
 for (const s of [
@@ -78,6 +82,7 @@ for (const s of [
   '石門區嵩山里', '中嶽嵩山',
   '一蘭拉麵', '貨輪船隻入港', '上海浦發銀行', '基龍米克斯',
   '業主記得要簽約', '抽籤成功了', '例行公式推導', '手機處於關機狀態', '總數共有十筆',
+  '教學策略很重要', '大家共同整理環境', '批評良心過意不去', '青藏高原氣候', '貝多芬第九號交響曲',
 ]) {
   assert.strictEqual(applyRules(real, s), s, `不該改：${s}`);
 }
