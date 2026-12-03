@@ -1,5 +1,6 @@
 'use strict';
 
+// v66：TVBS 新聞直播與台灣新聞 RSS 實測補詞（24 個自訂詞＋11 條 3–5 字規則），重建 dict/homophones.tsv。
 // v65：SenseVoice／Whistle／Vosk／sherpa 的 caches.open() 補上 1.5 秒逾時保底，避免 Cache Storage 卡死時永遠停在載入中。
 // v64：bert-worker.js 加入序列長度排序分批與 4,096 筆 LRU 評分快取（重跑未改動段落 0 ms 命中）。
 // v63：檢誤頁預設 fuzzyMinFreq=40（BERT 任務 -32%、誤標下降）；BERT worker 失敗可重試、模型下載峰值記憶體減半（src/proofread.js、bert-worker.js）。
@@ -51,7 +52,7 @@
 // 而瀏覽器只會比對 sw.js 本身的位元來決定要不要更新 SW —— 只改 worker 不改 sw.js 的話，
 // install 不會重跑、cache.addAll 不會重抓，既有使用者會永遠拿到舊 worker。
 // 升版名同時讓 activate 的清快取邏輯把舊 shell 砍掉。
-const CACHE = 'stt-shell-v65';
+const CACHE = 'stt-shell-v66';
 // 只清「自己的」外殼快取版本。transformers-cache（Whisper 模型）與
 // sherpa-onnx-model-v1（sherpa 的 .data）是模型快取，砍掉會讓使用者重新下載數百 MB，
 // 所以用前綴比對而不是「除了 CACHE 以外全刪」。
