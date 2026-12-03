@@ -54,6 +54,13 @@ assert.strictEqual(applyRules(real, '面對立位補選的壓力'), '面對立�
 assert.strictEqual(applyRules(real, '有一小股東北氣風南下'), '有一小股東北季風南下');
 assert.strictEqual(applyRules(real, '三里鷗聯名商品'), '三麗鷗聯名商品');
 assert.strictEqual(applyRules(real, 'TBBS新聞臺'), 'TVBS新聞臺');
+// 蒸餾學生模型 IVOD 實測（2026-12-03）收的規則
+assert.strictEqual(applyRules(real, '希望校師會不要設立'), '希望校事會不要設立');
+assert.strictEqual(applyRules(real, '公立醫院的接斃者'), '公立醫院的揭弊者');
+assert.strictEqual(applyRules(real, '透過共理會的核准'), '透過共擬會的核准');
+assert.strictEqual(applyRules(real, '高頻二塊今年要動工'), '高屏二快今年要動工');
+assert.strictEqual(applyRules(real, '通過國民聯金法修正'), '通過國民年金法修正');
+assert.strictEqual(applyRules(real, '學術加起的部分還在跟全序部與人事行政總數談'), '學術加給的部分還在跟銓敘部與人事行政總處談');
 // 正常詞不能被換
 // 試行與本輪因為會跨詞誤觸或為正常詞而不收的：長官光臨、景觀管理、宣佈會議、主動知會、通情達理、打樁機、審核時間…
 for (const s of [
@@ -69,4 +76,4 @@ for (const s of [
   assert.strictEqual(applyRules(real, s), s, `不該改：${s}`);
 }
 
-console.log('replace: 77 checks passed');
+console.log('replace: 83 checks passed');

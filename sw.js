@@ -1,5 +1,6 @@
 'use strict';
 
+// v61：補齊蒸餾學生 IVOD 高頻缺詞／規則（校事會、揭弊、共擬會、高屏二快、學術加給等）與 BERT 合法詞混淆掃描（proofread.js）。
 // v60：dict/extra-words.txt 新增 18 個台灣詞彙、dict/replacements.txt 新增 8 條長詞規則，重建 dict/homophones.tsv。
 // v59：同音字修正掃描加速 1.75x；保護詞台／臺寫法互通（src/homophone.js）。
 // v58：文字檢誤頁 proofread.html 加入可選台灣繁中 BERT 語意檢誤（bert-worker.js、src/bert-tokenizer.js）與台灣近音候選。
@@ -46,7 +47,7 @@
 // 而瀏覽器只會比對 sw.js 本身的位元來決定要不要更新 SW —— 只改 worker 不改 sw.js 的話，
 // install 不會重跑、cache.addAll 不會重抓，既有使用者會永遠拿到舊 worker。
 // 升版名同時讓 activate 的清快取邏輯把舊 shell 砍掉。
-const CACHE = 'stt-shell-v60';
+const CACHE = 'stt-shell-v61';
 // 只清「自己的」外殼快取版本。transformers-cache（Whisper 模型）與
 // sherpa-onnx-model-v1（sherpa 的 .data）是模型快取，砍掉會讓使用者重新下載數百 MB，
 // 所以用前綴比對而不是「除了 CACHE 以外全刪」。

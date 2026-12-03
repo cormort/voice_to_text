@@ -159,15 +159,82 @@ function fuzzyPieces(idx, text) {
   return out;
 }
 
+// 語意易混淆詞表（僅供 BERT 語意模式使用）：
+// 這些詞本身是合法詞或會跨詞誤觸，純字典不敢改（多數來自 eval/rejected-pairs.txt 與直播／IVOD 實測），
+// 交由 BERT 依前後 64 字上下文判斷，既不拖慢推論又能抓出「博士→駁斥」「富人→婦人」「隻有→只有」等錯字。
+const CONFUSION_MAP = new Map([
+  ['隻有', ['只有']],
+  ['隻要', ['只要']],
+  ['隻是', ['只是']],
+  ['博士', ['駁斥']],
+  ['富人', ['婦人']],
+  ['集合', ['稽核']],
+  ['屋裡', ['無理']],
+  ['動圖', ['動土']],
+  ['報道', ['報導']],
+  ['官光', ['觀光']],
+  ['書長', ['署長']],
+  ['秘醫', ['密醫']],
+  ['樁機', ['裝機']],
+  ['核時', ['覈實']],
+  ['公時', ['工時']],
+  ['患人', ['換人']],
+  ['控於', ['困於']],
+  ['自安', ['資安']],
+  ['用塞', ['壅塞']],
+  ['增執', ['增資']],
+  ['討漏', ['逃漏']],
+  ['輸失', ['疏失']],
+  ['調文', ['條文']],
+  ['任列', ['認列']],
+  ['照冊', ['造冊']],
+  ['形事', ['刑事']],
+  ['針痛', ['陣痛']],
+  ['延但', ['延宕']],
+  ['基欠', ['積欠']],
+  ['接露', ['揭露']],
+  ['知持', ['支持']],
+  ['曠只', ['曠職']],
+  ['喊庭', ['喊停']],
+  ['和藥', ['火藥']],
+  ['戰立', ['戰力']],
+  ['次探', ['刺探']],
+  ['德標', ['得標']],
+  ['但然', ['當然']],
+  ['爭候', ['徵候']],
+  ['該念', ['概念']],
+  ['時層', ['時程']],
+  ['刪檢', ['刪減']],
+  ['廉假', ['連假']],
+  ['標彰', ['標章']],
+  ['聯金', ['年金']],
+  ['示辦', ['試辦']],
+]);
+const CONFUSION_RE = new RegExp([...CONFUSION_MAP.keys()].join('|'), 'g');
+
+function confusionPieces(text) {
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(CONFUSION_RE)) {
+    if (m.index > last) out.push({ text: text.slice(last, m.index) });
+    const cands = CONFUSION_MAP.get(m[0]);
+    out.push({ from: m[0], to: cands[0], kind: 'confusion', cands });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last) });
+  return out;
+}
+
 // 收集要送進 BERT 語意複核的候選片段：
 // 1) 保留字典規則（replace）不動；
-// 2) 以較寬鬆的 CHANGE=2 掃同音字（對應 docs/csc-wasm-eval.md 實測最佳折衷點）＋台灣近音非詞；
+// 2) 以較寬鬆的 CHANGE=2 掃同音字（對應 docs/csc-wasm-eval.md 實測最佳折衷點）＋台灣近音非詞＋語意易混淆詞；
 // 3) 每個候選片段附帶前後各 64 字語境與完整同音／近音候選清單。
 const SEMANTIC_CHANGE = 2;
 function collectSemanticTasks(text, rules, idx) {
   const base = findSuggestions(text, rules, idx, false);
   const wide = base.flatMap(p => (p.text != null ? homophonePieces(idx, p.text, 'maybe', SEMANTIC_CHANGE) : [p]));
-  const candPieces = wide.flatMap(p => (p.text != null ? fuzzyPieces(idx, p.text) : [p]));
+  const fuzzy = wide.flatMap(p => (p.text != null ? fuzzyPieces(idx, p.text) : [p]));
+  const candPieces = fuzzy.flatMap(p => (p.text != null ? confusionPieces(p.text) : [p]));
 
   const texts = candPieces.map(p => p.text ?? p.from);
   const tasks = [];
@@ -190,6 +257,7 @@ function collectSemanticTasks(text, rules, idx) {
       cands.push(w);
     };
     addCand(p.to);
+    if (p.cands) for (const w of p.cands) addCand(w);
     for (const w of candidates(idx, p.from, p.to, 8, left, right)) addCand(w);
     for (const w of fuzzyCandidates(idx, p.from, 6)) addCand(w);
     if (cands.length > 1) tasks.push({ id: i, left, from: p.from, right, cands: cands.slice(0, 12) });
@@ -199,12 +267,13 @@ function collectSemanticTasks(text, rules, idx) {
 
 // 依 BERT 對數機率差（logP(best) - logP(orig)）重排候選、升級高信心建議、濾掉誤標。
 // 門檻依據 docs/csc-wasm-eval.md 全公報實測：semanticDiff=6（誤標 1.30 處/千字）、maybeDiff=2（2.58 處/千字）。
+// confusion（原本就是合法詞）必須達 semanticDiff 才標出，避免在大量合法詞上產生誤標。
 function applySemanticScores(candPieces, scoreList, { semanticDiff = 6, maybeDiff = 2 } = {}) {
   const scoreMap = new Map(scoreList.map(r => [r.id, r.scores]));
   const out = candPieces.map((p, i) => {
     if (p.text != null || p.kind === 'replace') return p;
     const sc = scoreMap.get(i);
-    if (!sc || sc[p.from] == null) return p.kind === 'fuzzy' ? { text: p.from } : p;
+    if (!sc || sc[p.from] == null) return (p.kind === 'fuzzy' || p.kind === 'confusion') ? { text: p.from } : p;
     const origSc = sc[p.from];
     const ranked = Object.keys(sc).filter(c => c !== p.from).sort((a, b) => sc[b] - sc[a]);
     if (!ranked.length) return { text: p.from };
@@ -212,7 +281,7 @@ function applySemanticScores(candPieces, scoreList, { semanticDiff = 6, maybeDif
     const diff = sc[best] - origSc;
     if (diff >= semanticDiff) return { from: p.from, to: best, kind: 'semantic', cands: ranked.slice(0, 6) };
     if (p.kind === 'homophone' && diff >= 0) return { from: p.from, to: best, kind: 'homophone', cands: ranked.slice(0, 6) };
-    if (diff >= maybeDiff) return { from: p.from, to: best, kind: 'maybe', cands: ranked.slice(0, 6) };
+    if (p.kind !== 'confusion' && diff >= maybeDiff) return { from: p.from, to: best, kind: 'maybe', cands: ranked.slice(0, 6) };
     return { text: p.from };
   });
   return mergePieces(out);
@@ -321,6 +390,12 @@ if (typeof document !== 'undefined') {
   function ensureBertWorker() {
     if (bertWorker) return bertWorker;
     bertWorker = new Worker('bert-worker.js', { type: 'module' });
+    bertWorker.onerror = e => {
+      const msg = e.message || '語意模型 worker 載入失敗（請檢查網路或改用「匯入 BERT」）';
+      status.textContent = msg;
+      $('semantic').disabled = false;
+      if (pendingScore) { const { reject } = pendingScore; pendingScore = null; reject(new Error(msg)); }
+    };
     bertWorker.onmessage = e => {
       const msg = e.data || {};
       if (msg.type === 'progress') {

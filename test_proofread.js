@@ -74,6 +74,17 @@ const filtered = applySemanticScores(semCands, [
 ]);
 assert.deepStrictEqual(sugg(filtered), ['replace:張景生→張景森']);
 
+// 語意易混淆詞（confusion）：「隻有」「博士」本身是合法詞，只有高信心才標 semantic，低信心回歸純文字
+const conf = collectSemanticTasks('這隻有問題，但官方博士這是謠言。', rules, idx);
+const zhiTask = conf.tasks.find(t => t.from === '隻有');
+const boTask = conf.tasks.find(t => t.from === '博士');
+assert.ok(zhiTask && boTask, '語意任務應涵蓋合法易混淆詞隻有與博士');
+const confScored = applySemanticScores(conf.pieces, [
+  { id: zhiTask.id, scores: { 隻有: -5.0, 只有: -8.0 } },
+  { id: boTask.id, scores: { 博士: -22.0, 駁斥: -12.0 } },
+]);
+assert.deepStrictEqual(sugg(confScored), ['semantic:博士→駁斥']);
+
 // BERT WordPiece tokenizer
 const miniVocab = buildVocab(['[PAD]', '[UNK]', '[CLS]', '[SEP]', '[MASK]', '多', '名', '立', '委', '財', '政', 'tv', '##bs'].join('\n'));
 assert.deepStrictEqual(encode(miniVocab, '多名TVBS'), [5, 6, 11, 12]);

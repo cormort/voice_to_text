@@ -10,13 +10,18 @@
 //   3. 預設遠端 HF（https://huggingface.co/cormort/ckiplab-bert-base-chinese-onnx/resolve/main/）
 'use strict';
 
-import * as ort from 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/ort.wasm.min.mjs';
 import { buildVocab, encode, buildMaskInput } from './src/bert-tokenizer.js';
 
-ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/';
-ort.env.wasm.numThreads = 1;
-ort.env.wasm.proxy = false;
-ort.env.logLevel = 'error';
+let ort = null;
+async function ensureOrt() {
+  if (ort) return ort;
+  ort = await import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/ort.wasm.min.mjs');
+  ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/';
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.proxy = false;
+  ort.env.logLevel = 'error';
+  return ort;
+}
 
 const CACHE = 'bert-proofread-v1';
 const LOCAL_BASE = 'https://local.invalid/bert-proofread/';
@@ -47,7 +52,10 @@ function pickThreads() {
 
 async function openCache() {
   try {
-    return await caches.open(CACHE);
+    return await Promise.race([
+      caches.open(CACHE),
+      new Promise(r => setTimeout(() => r(null), 1500)),
+    ]);
   } catch {
     return null;
   }
@@ -93,14 +101,16 @@ async function fetchWithProgress(url, cache, onProgress) {
 }
 
 async function initSession(modelBytes, vocabText, source) {
+  send({ type: 'progress', phase: 'init', message: '載入 ONNX Runtime…' });
+  const o = await ensureOrt();
   const threads = pickThreads();
-  ort.env.wasm.numThreads = threads;
+  o.env.wasm.numThreads = threads;
   send({ type: 'progress', phase: 'init', message: `初始化語意模型（${threads} 執行緒）…` });
   if (state.session) {
     try { await state.session.release?.(); } catch {}
     state.session = null;
   }
-  state.session = await ort.InferenceSession.create(modelBytes, {
+  state.session = await o.InferenceSession.create(modelBytes, {
     executionProviders: ['wasm'],
     graphOptimizationLevel: 'all',
   });
