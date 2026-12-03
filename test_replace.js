@@ -61,6 +61,11 @@ assert.strictEqual(applyRules(real, '透過共理會的核准'), '透過共擬�
 assert.strictEqual(applyRules(real, '高頻二塊今年要動工'), '高屏二快今年要動工');
 assert.strictEqual(applyRules(real, '通過國民聯金法修正'), '通過國民年金法修正');
 assert.strictEqual(applyRules(real, '學術加起的部分還在跟全序部與人事行政總數談'), '學術加給的部分還在跟銓敘部與人事行政總處談');
+// 主計實測（2026-12-03）收的規則
+assert.strictEqual(applyRules(real, '網頁版去世別化與去識頻化的工具'), '網頁版去識別化與去識別化的工具');
+assert.strictEqual(applyRules(real, '臺東縣政府指事處與金門縣組機處'), '臺東縣政府主計處與金門縣主計處');
+assert.strictEqual(applyRules(real, '稽核通知申付表與財產徵減表、少描彈'), '稽核通知聲復表與財產增減表、掃描檔');
+assert.strictEqual(applyRules(real, '第一次最加減與第二次最加檢預算'), '第一次追加減與第二次追加減預算');
 // 正常詞不能被換
 // 試行與本輪因為會跨詞誤觸或為正常詞而不收的：長官光臨、景觀管理、宣佈會議、主動知會、通情達理、打樁機、審核時間…
 for (const s of [
@@ -72,6 +77,7 @@ for (const s of [
   '進攻給予壓力', '心情舒暢望著遠方', '預算按照進度', '答應應該做', '沒有盟友', '這一步會很難', '了解運作', '郵局線上', '互相試探', '指示辦理', '執政候選人',
   '石門區嵩山里', '中嶽嵩山',
   '一蘭拉麵', '貨輪船隻入港', '上海浦發銀行', '基龍米克斯',
+  '業主記得要簽約', '抽籤成功了', '例行公式推導', '手機處於關機狀態', '總數共有十筆',
 ]) {
   assert.strictEqual(applyRules(real, s), s, `不該改：${s}`);
 }
