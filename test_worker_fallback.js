@@ -248,6 +248,54 @@ async function sherpaCrashAfterLoad(pw, browser) {
   await ctx.close();
 }
 
+// 案例 4：proofread 的 BERT worker 載不起來（例如 CDN 的 module 被擋） →
+// 必須 reject 正在等的載入 promise 並清掉 worker，讓「語意檢誤」可以重試；
+// 只 reject pendingScore 的舊版會讓 loadBertModel() 永遠等不到 ready，按鈕卡死。
+async function bertWorkerLoadFailure(pw, browser) {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  // 用假 Worker 模擬 worker script 載入失敗（Playwright 的 route 不一定攔得到 worker 檔）
+  await page.addInitScript(() => {
+    const RealWorker = window.Worker;
+    window.__bertWorkerLoads = 0;
+    window.Worker = function (url, opts) {
+      if (String(url).includes('bert-worker.js')) {
+        window.__bertWorkerLoads++;
+        const w = {
+          onmessage: null, onerror: null,
+          addEventListener() {}, removeEventListener() {}, terminate() {},
+          postMessage() { setTimeout(() => { if (w.onerror) w.onerror({ message: 'simulated worker load failure' }); }, 30); },
+        };
+        return w;
+      }
+      return new RealWorker(url, opts);
+    };
+  });
+  await page.goto(`http://127.0.0.1:${PORT}/proofread.html`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !document.getElementById('semantic').disabled, null, { timeout: 20000 });
+  await page.fill('#input', '今天天氣很好，我們去公園散步。');
+  await page.click('#semantic');
+  await page.waitForFunction(() => /失敗|worker/.test(document.getElementById('status').textContent), null, { timeout: 10000 });
+  const first = await page.evaluate(() => ({
+    loads: window.__bertWorkerLoads,
+    disabled: document.getElementById('semantic').disabled
+  }));
+  // 再點一次：worker 已被丟掉，應重新建立（而不是卡在永遠 pending 的載入）
+  await page.click('#semantic');
+  await page.waitForTimeout(500);
+  const second = await page.evaluate(() => ({
+    loads: window.__bertWorkerLoads,
+    disabled: document.getElementById('semantic').disabled
+  }));
+  check('BERT：worker 載入失敗要 reject 並可重試（不卡死）',
+    first.loads === 1 && second.loads === 2 && !first.disabled && !second.disabled,
+    `loads=${first.loads}→${second.loads} disabled=${first.disabled}/${second.disabled}`);
+  check('BERT：worker 載入失敗沒有未捕捉例外', errors.length === 0, errors.slice(0, 2).join(' | ') || 'none');
+  await ctx.close();
+}
+
 (async () => {
   let pw;
   try {
@@ -265,6 +313,8 @@ async function sherpaCrashAfterLoad(pw, browser) {
     await sherpaWorkerCrash(pw, browser);
     console.log('案例 3：sherpa 載入成功後 worker 崩潰 → 狀態清理');
     await sherpaCrashAfterLoad(pw, browser);
+    console.log('案例 4：BERT worker 載入失敗 → 可重試、不卡死');
+    await bertWorkerLoadFailure(pw, browser);
   } finally {
     await browser.close();
     server.close();

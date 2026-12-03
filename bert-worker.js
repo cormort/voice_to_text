@@ -73,21 +73,45 @@ async function fetchWithProgress(url, cache, onProgress) {
   const resp = await fetch(url);
   if (!resp.ok) throw new Error(`下載失敗（HTTP ${resp.status}）：${url}`);
   const total = Number(resp.headers.get('content-length')) || 0;
+  const encoding = resp.headers.get('content-encoding');
   let bytes;
   if (resp.body && resp.body.getReader) {
     const reader = resp.body.getReader();
-    const chunks = [];
-    let loaded = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      loaded += value.byteLength;
-      onProgress(loaded, total, false);
+    // content-length 可信（沒有壓縮）時先配置剛好的緩衝區：120 MB 的模型不必同時留
+    // chunks 陣列和組合後的副本，峰值記憶體少一半（手機比較不會 OOM）。
+    if (total > 0 && (!encoding || encoding === 'identity')) {
+      try { bytes = new Uint8Array(total); } catch { bytes = null; }
     }
-    bytes = new Uint8Array(loaded);
-    let offset = 0;
-    for (const c of chunks) { bytes.set(c, offset); offset += c.byteLength; }
+    if (bytes) {
+      let offset = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (offset + value.byteLength > bytes.length) {
+          // content-length 不準（或伺服器多送）：長大緩衝區，不要截斷
+          const grown = new Uint8Array(Math.max(bytes.length * 2, offset + value.byteLength));
+          grown.set(bytes.subarray(0, offset));
+          bytes = grown;
+        }
+        bytes.set(value, offset);
+        offset += value.byteLength;
+        onProgress(offset, total, false);
+      }
+      if (offset !== bytes.length) bytes = bytes.slice(0, offset);
+    } else {
+      const chunks = [];
+      let loaded = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        loaded += value.byteLength;
+        onProgress(loaded, total, false);
+      }
+      bytes = new Uint8Array(loaded);
+      let offset = 0;
+      for (const c of chunks) { bytes.set(c, offset); offset += c.byteLength; }
+    }
   } else {
     bytes = new Uint8Array(await resp.arrayBuffer());
     onProgress(bytes.byteLength, bytes.byteLength, false);
@@ -160,7 +184,9 @@ async function importLocal(modelBuf, vocabText) {
   await initSession(bytes, vocabText, 'local');
 }
 
-function logSoftmaxRow(data, offset, size) {
+// logP(token) = logit(token) - logsumexp(row)。只回傳 logsumexp，候選字再各自減，
+// 不必為每個遮罩位置配置一整個詞表大小的 Float32Array（21k × 位置數）。
+function logSumAt(data, offset, size) {
   let max = -Infinity;
   for (let i = 0; i < size; i++) {
     const v = data[offset + i];
@@ -168,10 +194,7 @@ function logSoftmaxRow(data, offset, size) {
   }
   let sum = 0;
   for (let i = 0; i < size; i++) sum += Math.exp(data[offset + i] - max);
-  const logSum = max + Math.log(sum);
-  const out = new Float32Array(size);
-  for (let i = 0; i < size; i++) out[i] = data[offset + i] - logSum;
-  return out;
+  return max + Math.log(sum);
 }
 
 async function scoreTasks(jobId, tasks) {
@@ -231,15 +254,13 @@ async function scoreTasks(jobId, tasks) {
 
     for (let i = 0; i < bSize; i++) {
       const item = sub[i];
-      const posLogs = [];
-      for (let k = 0; k < item.ln; k++) {
-        const rowOffset = (i * maxLen + item.maskPos + k) * vocabSize;
-        posLogs.push(logSoftmaxRow(data, rowOffset, vocabSize));
-      }
+      const rowBase = i * maxLen + item.maskPos;
+      const logSums = new Float64Array(item.ln);
+      for (let k = 0; k < item.ln; k++) logSums[k] = logSumAt(data, (rowBase + k) * vocabSize, vocabSize);
       const scores = {};
       for (const [c, toks] of item.candToks) {
         let sum = 0;
-        for (let k = 0; k < item.ln; k++) sum += posLogs[k][toks[k]];
+        for (let k = 0; k < item.ln; k++) sum += data[(rowBase + k) * vocabSize + toks[k]] - logSums[k];
         scores[c] = sum;
       }
       results.push({ id: item.id, scores });

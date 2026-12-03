@@ -57,6 +57,9 @@ assert.deepStrictEqual(
 // 台灣近音候選（供 BERT 語意模式搭配）
 assert.ok(fuzzyCandidates(idx, '吃境').includes('吃緊'), 'ㄥ/ㄣ 近音應找出吃緊');
 assert.ok(fuzzyCandidates(idx, '之歉').includes('資遣'), 'ㄓ/ㄗ 近音應找出資遣');
+const fz = fuzzyPieces(idx, '週轉吃境，');
+const eat = fz.find(p => p.from === '吃境');
+assert.ok(eat && eat.fuzzyCands.includes('吃緊'), 'fuzzyPieces 要帶著近音候選，collectSemanticTasks 不必重算');
 
 // collectSemanticTasks + applySemanticScores：高信心升 semantic、低信心濾成純文字、replace 保留不動
 const semText = '張景生說他們週轉吃境，今天天氣很好。';
@@ -84,6 +87,11 @@ const confScored = applySemanticScores(conf.pieces, [
   { id: boTask.id, scores: { 博士: -22.0, 駁斥: -12.0 } },
 ]);
 assert.deepStrictEqual(sugg(confScored), ['semantic:博士→駁斥']);
+
+// 沒有語意候選時不應留下未經 BERT 複核的 fuzzy／confusion 建議
+const noTasks = collectSemanticTasks('今天天氣很好，我們去公園散步。', rules, idx);
+assert.deepStrictEqual(noTasks.tasks, []);
+assert.strictEqual(joinPieces(applySemanticScores(noTasks.pieces, [])), '今天天氣很好，我們去公園散步。');
 
 // BERT WordPiece tokenizer
 const miniVocab = buildVocab(['[PAD]', '[UNK]', '[CLS]', '[SEP]', '[MASK]', '多', '名', '立', '委', '財', '政', 'tv', '##bs'].join('\n'));

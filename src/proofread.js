@@ -124,13 +124,12 @@ function fuzzyPieces(idx, text) {
   const plain = s => { if (s) out.push({ text: s }); };
   for (const m of text.matchAll(CJK)) {
     const run = m[0];
-    const chars = [...run];
-    const n = chars.length;
+    const n = run.length;   // CJK regex 只含 BMP，字串索引與字數一致
     if (n < 2) continue;
     const covered = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
       for (let len = Math.min(4, n - i); len >= 2; len--) {
-        if (idx.words.has(chars.slice(i, i + len).join(''))) {
+        if (idx.words.has(run.slice(i, i + len))) {
           for (let k = i; k < i + len; k++) covered[k] = 1;
           break;
         }
@@ -140,17 +139,18 @@ function fuzzyPieces(idx, text) {
     let runOut = null;
     for (let i = 0; i + 1 < n; i++) {
       if (covered[i] || covered[i + 1]) continue;
-      const w = chars[i] + chars[i + 1];
+      const w = run.slice(i, i + 2);
       const fc = fuzzyCandidates(idx, w, 6);
       if (!fc.length) continue;
       if (!runOut) { runOut = []; plain(text.slice(last, m.index)); }
-      if (i > pos) runOut.push({ text: chars.slice(pos, i).join('') });
-      runOut.push({ from: w, to: fc[0], kind: 'fuzzy' });
+      if (i > pos) runOut.push({ text: run.slice(pos, i) });
+      // 把整份近音候選帶著走，collectSemanticTasks 就不必再算一次
+      runOut.push({ from: w, to: fc[0], kind: 'fuzzy', fuzzyCands: fc });
       i++;
       pos = i + 1;
     }
     if (runOut) {
-      if (pos < n) runOut.push({ text: chars.slice(pos).join('') });
+      if (pos < n) runOut.push({ text: run.slice(pos) });
       out.push(...runOut);
       last = m.index + run.length;
     }
@@ -259,7 +259,7 @@ function collectSemanticTasks(text, rules, idx) {
     addCand(p.to);
     if (p.cands) for (const w of p.cands) addCand(w);
     for (const w of candidates(idx, p.from, p.to, 8, left, right)) addCand(w);
-    for (const w of fuzzyCandidates(idx, p.from, 6)) addCand(w);
+    for (const w of p.fuzzyCands || fuzzyCandidates(idx, p.from, 6)) addCand(w);
     if (cands.length > 1) tasks.push({ id: i, left, from: p.from, right, cands: cands.slice(0, 12) });
   }
   return { pieces: candPieces, tasks };
@@ -293,6 +293,7 @@ if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
   const input = $('input'), view = $('view'), status = $('status'), pop = $('pop');
   let pieces = [];
+  let viewEpoch = 0;   // 每次換掉 pieces 就 +1；BERT 載入／分析回來時若已換過就不覆蓋
   let dict = null;
   const textIndex = new Map();   // 畫面上的純文字節點 → pieces 索引（選字用）
 
@@ -361,6 +362,7 @@ if (typeof document !== 'undefined') {
   }
 
   function resolve(i, value, focusNext = true) {
+    viewEpoch++;
     const errBefore = pieces.slice(0, i).filter(p => p.text == null).length;
     pieces[i] = { text: value };
     pieces = mergePieces(pieces);
@@ -373,6 +375,7 @@ if (typeof document !== 'undefined') {
   let bertWorker = null;
   let bertReady = false;
   let bertLoadPromise = null;
+  let pendingLoad = null;   // 正在等 ready 的載入；worker 掛掉時要 reject，否則按鈕會永遠等下去
   let bertJobSeq = 0;
   let activeBertJob = 0;
   let pendingScore = null;
@@ -394,7 +397,14 @@ if (typeof document !== 'undefined') {
       const msg = e.message || '語意模型 worker 載入失敗（請檢查網路或改用「匯入 BERT」）';
       status.textContent = msg;
       $('semantic').disabled = false;
-      if (pendingScore) { const { reject } = pendingScore; pendingScore = null; reject(new Error(msg)); }
+      // worker 發生未捕捉錯誤（例如 CDN 的 module 載入失敗）就廢棄它：
+      // 只 reject pendingScore 的話，loadBertModel() 還在等一個永遠不會來的 ready，按鈕會卡死。
+      if (pendingScore) { const { reject } = pendingScore; pendingScore = null; activeBertJob = 0; reject(new Error(msg)); }
+      if (pendingLoad) { const { reject } = pendingLoad; pendingLoad = null; reject(new Error(msg)); }
+      bertReady = false;
+      bertLoadPromise = null;
+      try { bertWorker.terminate(); } catch {}
+      bertWorker = null;
     };
     bertWorker.onmessage = e => {
       const msg = e.data || {};
@@ -430,14 +440,18 @@ if (typeof document !== 'undefined') {
     if (bertLoadPromise) return bertLoadPromise;
     const w = ensureBertWorker();
     bertLoadPromise = new Promise((res, rej) => {
+      const entry = { reject: rej };
+      pendingLoad = entry;
       const onMsg = e => {
         const msg = e.data || {};
         if (msg.type === 'ready') {
           w.removeEventListener('message', onMsg);
+          if (pendingLoad === entry) pendingLoad = null;
           bertReady = true;
           res(msg);
         } else if (msg.type === 'error' && (msg.phase === 'load' || msg.phase === 'import')) {
           w.removeEventListener('message', onMsg);
+          if (pendingLoad === entry) pendingLoad = null;
           bertLoadPromise = null;
           rej(new Error(msg.message));
         }
@@ -458,15 +472,23 @@ if (typeof document !== 'undefined') {
   $('semantic').onclick = async () => {
     const btn = $('semantic');
     btn.disabled = true;
+    const epoch = ++viewEpoch;
     try {
       const { idx, rules } = await ready;
-      const srcText = view.hidden ? input.value : joinPieces(pieces);
+      let srcText = view.hidden ? input.value : joinPieces(pieces);
       if (!srcText.trim()) { status.textContent = '請先貼上要檢查的文字'; return; }
       await loadBertModel();
+      // 下載模型期間使用者可能已按「檢查」／「回到編輯」；不要用舊文字覆蓋新畫面
+      if (epoch !== viewEpoch) return;
+      srcText = view.hidden ? input.value : joinPieces(pieces);
+      if (!srcText.trim()) { status.textContent = '請先貼上要檢查的文字'; return; }
+      // 先讓「分析候選片段…」畫出來，再做同步的候選收集（長逐字稿可能幾百毫秒）
+      status.textContent = '分析候選片段…';
+      await new Promise(r => setTimeout(r, 0));
       const { pieces: candPieces, tasks } = collectSemanticTasks(srcText, rules, idx);
       input.hidden = true; view.hidden = false; $('edit').hidden = false; $('check').hidden = true;
       if (!tasks.length) {
-        pieces = candPieces;
+        pieces = applySemanticScores(candPieces, []);
         render();
         return;
       }
@@ -478,7 +500,10 @@ if (typeof document !== 'undefined') {
         pendingScore = { jobId, resolve: res, reject: rej };
         ensureBertWorker().postMessage({ type: 'score', jobId, tasks });
       });
-      if (!scores || activeBertJob !== jobId) return;
+      if (!scores || epoch !== viewEpoch || activeBertJob !== jobId) {
+        if (activeBertJob === jobId) activeBertJob = 0;
+        return;
+      }
       activeBertJob = 0;
       pieces = applySemanticScores(candPieces, scores);
       render();
@@ -507,14 +532,18 @@ if (typeof document !== 'undefined') {
       const w = ensureBertWorker();
       bertReady = false;
       bertLoadPromise = new Promise((res, rej) => {
+        const entry = { reject: rej };
+        pendingLoad = entry;
         const onMsg = ev => {
           const msg = ev.data || {};
           if (msg.type === 'ready') {
             w.removeEventListener('message', onMsg);
+            if (pendingLoad === entry) pendingLoad = null;
             bertReady = true;
             res(msg);
           } else if (msg.type === 'error' && msg.phase === 'import') {
             w.removeEventListener('message', onMsg);
+            if (pendingLoad === entry) pendingLoad = null;
             bertLoadPromise = null;
             rej(new Error(msg.message));
           }
@@ -533,6 +562,7 @@ if (typeof document !== 'undefined') {
 
   $('check').onclick = async () => {
     cancelBertJob();
+    viewEpoch++;
     const { idx, rules } = await ready;
     pieces = findSuggestions(input.value, rules, idx, $('maybe').checked);
     input.hidden = true; view.hidden = false; $('edit').hidden = false; $('check').hidden = true;
@@ -540,6 +570,7 @@ if (typeof document !== 'undefined') {
   };
   $('edit').onclick = () => {
     cancelBertJob();
+    viewEpoch++;
     input.value = joinPieces(pieces);
     input.hidden = false; view.hidden = true; $('edit').hidden = true; $('check').hidden = false; pop.hidden = true;
     status.textContent = '';
@@ -566,12 +597,18 @@ if (typeof document !== 'undefined') {
   // 檢查結果畫面切換「多找可能的錯字」：用目前的文字（已接受的保留）重新檢查
   $('maybe').onchange = async () => {
     if (view.hidden) return;
+    cancelBertJob();
+    viewEpoch++;
     const { idx, rules } = await ready;
     pieces = findSuggestions(joinPieces(pieces), rules, idx, $('maybe').checked);
     render();
   };
   // 「可能」的不一起接受，留給人逐條看
-  $('acceptAll').onclick = () => { pieces = mergePieces(pieces.map(p => (p.kind === 'maybe' ? p : { text: p.text ?? p.to }))); render(); };
+  $('acceptAll').onclick = () => {
+    viewEpoch++;
+    pieces = mergePieces(pieces.map(p => (p.kind === 'maybe' ? p : { text: p.text ?? p.to })));
+    render();
+  };
   document.addEventListener('keydown', e => { if (e.key === 'Escape') pop.hidden = true; });
   document.addEventListener('click', e => { if (!pop.contains(e.target) && !e.target.closest('.err') && getSelection().isCollapsed) pop.hidden = true; });
 
