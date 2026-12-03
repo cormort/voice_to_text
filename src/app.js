@@ -16,6 +16,7 @@ import { createLiveEngine } from './engines/live.js';
 import { decodeSherpa } from './engines/sherpa-decode.js';
 import { createWhistleEngine } from './engines/whistle.js';
 import { createSenseVoiceEngine } from './engines/sensevoice.js';
+import { createBlackBearEngine } from './engines/blackbear.js';
 import { createUnderdogEngine } from './engines/underdog.js';
 import { downloadInChunks, formatProgress } from './download.js';
 import { collectStorageReport, renderStorageReport } from './storage-debug.js';
@@ -106,6 +107,10 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     importSenseVoice: $('importSenseVoiceBtn'), senseVoiceFile: $('senseVoiceFile'),
     senseVoiceProgress: $('senseVoiceProgress'), senseVoiceBar: $('senseVoiceProgressBar'), senseVoiceStatus: $('senseVoiceStatus'),
     senseVoiceVariant: $('senseVoiceVariant'),
+    blackBearConfig: $('blackBearConfig'), blackBearUrl: $('blackBearUrl'), blackBearLang: $('blackBearLang'),
+    loadBlackBear: $('loadBlackBearBtn'), clearBlackBearCache: $('clearBlackBearCacheBtn'),
+    importBlackBear: $('importBlackBearBtn'), blackBearFile: $('blackBearFile'),
+    blackBearProgress: $('blackBearProgress'), blackBearBar: $('blackBearProgressBar'), blackBearStatus: $('blackBearStatus'),
     underdogConfig: $('underdogConfig'), underdogBase: $('underdogBaseUrl'), underdogVariant: $('underdogVariant'),
     loadUnderdog: $('loadUnderdogBtn'), clearUnderdogCache: $('clearUnderdogCacheBtn'),
     underdogProgress: $('underdogProgress'), underdogBar: $('underdogProgressBar'),
@@ -646,6 +651,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       [el.loadWhisper, !!whisper.pipe && whisper.model === WHISPER_MODELS[el.whisperModel.value]],
       [el.loadWhistle, whistleEngine.isReady()],
       [el.loadSenseVoice, senseVoiceEngine.isReady()],
+      [el.loadBlackBear, blackBearEngine.isReady()],
       [el.loadUnderdog, underdogEngine.isReady()]
     ]) {
       button.classList.toggle('done', done);
@@ -663,6 +669,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     vosk: ['loadVosk', 'voskStatus'], sherpa: ['loadSherpa', 'sherpaStatus'],
     whisper: ['loadWhisper', 'whisperStatus'], whistle: ['loadWhistle', 'whistleStatus'],
     sensevoice: ['loadSenseVoice', 'senseVoiceStatus'],
+    blackbear: ['loadBlackBear', 'blackBearStatus'],
     underdog: ['loadUnderdog', 'underdogStatus']
   };
   function syncLoadBar() {
@@ -709,6 +716,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     el.whisperConfig.classList.toggle('visible', state.engine === 'whisper');
     el.whistleConfig.classList.toggle('visible', state.engine === 'whistle');
     el.senseVoiceConfig.classList.toggle('visible', state.engine === 'sensevoice');
+    el.blackBearConfig.classList.toggle('visible', state.engine === 'blackbear');
     el.underdogConfig.classList.toggle('visible', state.engine === 'underdog');
     el.mossConfig.classList.toggle('visible', state.engine === 'moss');
     // Vosk 與 sherpa 的語言由模型決定，隱藏語言選單
@@ -720,12 +728,13 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     const icon = local ? '🔒 ' : '☁️ ';
     el.notice.textContent = icon + (state.engine === 'moss' ? t().mossNotice : (local ? t().localNotice : t().webNotice));
     el.notice.className = 'notice ' + (local ? 'local' : 'partial');
-    el.statusEngine.textContent = { webspeech: 'Web Speech API', vosk: 'Vosk', sherpa: 'sherpa-onnx', whisper: 'Whisper', whistle: 'Whistle (Cactus)', sensevoice: 'SenseVoice', underdog: 'Underdog Bark 3.0', moss: 'MOSS-Transcribe-Diarize' }[state.engine];
+    el.statusEngine.textContent = { webspeech: 'Web Speech API', vosk: 'Vosk', sherpa: 'sherpa-onnx', whisper: 'Whisper', whistle: 'Whistle (Cactus)', sensevoice: 'SenseVoice', blackbear: 'BlackBear-Flash', underdog: 'Underdog Bark 3.0', moss: 'MOSS-Transcribe-Diarize' }[state.engine];
     el.statusRuntime.textContent = {
       webspeech: t().browserService, vosk: 'WASM / CPU', sherpa: 'WASM / CPU',
       whisper: whisper.device || 'WebGPU / WASM',
       whistle: 'WASM / CPU',
       sensevoice: 'WASM / CPU',
+      blackbear: 'WASM / CPU',
       underdog: 'WASM / CPU',
       moss: el.mossSpace.value === 'litert' ? 'HF Space / LiteRT' : 'HF Space / CPU'
     }[state.engine];
@@ -734,8 +743,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
 
     // Whistle 只認七種歐洲語言，其他選項一律自動偵測 —— 選單不動，但要講清楚，
     // 否則使用者會以為自己選錯了（行為是對的，只是沒有說明）
-    el.langNote.hidden = !['whistle', 'underdog', 'sensevoice'].includes(state.engine);
-    if (!el.langNote.hidden) el.langNote.textContent = { underdog: t().langNoteUnderdog, sensevoice: t().langNoteSenseVoice }[state.engine] || t().langNoteWhistle;
+    el.langNote.hidden = !['whistle', 'underdog', 'sensevoice', 'blackbear'].includes(state.engine);
+    if (!el.langNote.hidden) el.langNote.textContent = { underdog: t().langNoteUnderdog, sensevoice: t().langNoteSenseVoice, blackbear: t().langNoteBlackBear }[state.engine] || t().langNoteWhistle;
 
     prefetchOpencc();       // 這個引擎／語言組合會產出中文就先抓 OpenCC
     updateButtons();
@@ -2268,6 +2277,12 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     syncModelButtons,
   });
 
+  const blackBearEngine = createBlackBearEngine({
+    ...engineCtx,
+    downloadInChunks,
+    syncModelButtons,
+  });
+
   const underdogEngine = createUnderdogEngine({
     ...engineCtx,
     syncModelButtons,
@@ -2380,6 +2395,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     whisper: whisperEngine,
     whistle: whistleEngine,
     sensevoice: senseVoiceEngine,
+    blackbear: blackBearEngine,
     underdog: underdogEngine,
     webspeech: { role: 'fallback', start: startWeb, stop: stopWeb },
     moss: { role: 'cloud', start: () => showToast(t().mossBatchMode), stop: () => {} },
@@ -2713,9 +2729,10 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     el.clear.textContent = d.clear;
     el.loadVosk.textContent = el.loadSherpa.textContent = el.loadWhisper.textContent = el.loadWhistle.textContent = el.loadSenseVoice.textContent = d.loadModel;
     el.loadUnderdog.textContent = d.loadModel;
+    el.loadBlackBear.textContent = d.loadModel;
     el.clearSherpaCache.textContent = d.sherpaClearCache;
-    el.clearWhistleCache.textContent = el.clearSenseVoiceCache.textContent = d.whistleClearCache;
-    el.importSenseVoice.textContent = d.importSenseVoiceBtn;
+    el.clearWhistleCache.textContent = el.clearSenseVoiceCache.textContent = el.clearBlackBearCache.textContent = d.whistleClearCache;
+    el.importSenseVoice.textContent = el.importBlackBear.textContent = d.importSenseVoiceBtn;
     el.clearUnderdogCache.textContent = d.underdogClearCache;
     el.pipBtn.textContent = d.pipBtn;
     updateMossButton();
@@ -2725,6 +2742,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       'engineLabel', 'langLabel', 'optWebspeech', 'optVosk', 'optSherpa', 'optWhisper', 'optWhistle', 'optSenseVoice', 'optMoss',
       'optUnderdog', 'underdogBaseLabel', 'underdogVariantLabel', 'optUnderdogQ4', 'optUnderdogQ8',
       'senseVoiceVariantLabel', 'optSenseVoiceStd', 'optSenseVoiceLite',
+      'blackBearUrlLabel', 'blackBearLangLabel', 'optBlackBearZh', 'optBlackBearNan', 'optBlackBearAuto',
       'subtitleTitle', 'mtToggleLabel', 'mtScriptLabel', 'mtModelLabel', 'subScaleLabel',
       'mtEngineLabel', 'optMtOpus', 'optMtChrome',
       'optMtHant', 'optMtHans', 'optSubS', 'optSubM', 'optSubL', 'metricsToggleLabel',
@@ -2744,6 +2762,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     $('whisperHint').innerHTML = d.whisperHint;
     $('whistleHint').innerHTML = d.whistleHint;
     $('senseVoiceHint').innerHTML = d.senseVoiceHint;
+    $('blackBearHint').innerHTML = d.blackBearHint;
     $('underdogHint').innerHTML = d.underdogHint;
     $('subtitleHint').innerHTML = d.subtitleHint;
     $('mossHint').innerHTML = d.mossHint;
@@ -2775,6 +2794,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
         underdogBase: el.underdogBase.value.trim(),
         underdogVariant: el.underdogVariant.value,
         senseVoiceVariant: el.senseVoiceVariant.value,
+        blackBearUrl: el.blackBearUrl.value.trim(),
+        blackBearLang: el.blackBearLang.value,
         mtEnabled: mt.enabled,
         mtScript: el.mtScript.value,
         mtEngine: el.mtEngine.value,
@@ -2792,7 +2813,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     } catch {}
   }
 
-  const KNOWN_ENGINES = ['webspeech', 'vosk', 'sherpa', 'whisper', 'whistle', 'sensevoice', 'underdog', 'moss'];
+  const KNOWN_ENGINES = ['webspeech', 'vosk', 'sherpa', 'whisper', 'whistle', 'sensevoice', 'blackbear', 'underdog', 'moss'];
   const hasOption = (select, value) => Array.from(select.options).some(o => o.value === value);
 
   function load() {
@@ -2813,6 +2834,8 @@ import { opfsStore, opfsAvailable } from './opfs.js';
       if (p.underdogBase) el.underdogBase.value = p.underdogBase;
       if (p.underdogVariant && hasOption(el.underdogVariant, p.underdogVariant)) el.underdogVariant.value = p.underdogVariant;
       if (p.senseVoiceVariant && hasOption(el.senseVoiceVariant, p.senseVoiceVariant)) el.senseVoiceVariant.value = p.senseVoiceVariant;
+      if (p.blackBearUrl) el.blackBearUrl.value = p.blackBearUrl;
+      if (p.blackBearLang && hasOption(el.blackBearLang, p.blackBearLang)) el.blackBearLang.value = p.blackBearLang;
       // 內建引擎在舊版設定裡不存在；不驗證會讓 select 停在錯的值
       if (p.mtEngine === 'chrome' || p.mtEngine === 'opus') el.mtEngine.value = p.mtEngine;
       if (p.mtModel) el.mtModel.value = p.mtModel;
@@ -2924,6 +2947,16 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     el.senseVoiceFile.value = '';                       // 同一組檔案可以再選一次
     if (files.length) void senseVoiceEngine.importFiles(files);
   };
+  el.loadBlackBear.onclick = () => blackBearEngine.load();
+  el.clearBlackBearCache.onclick = () => blackBearEngine.clearCache();
+  el.importBlackBear.onclick = () => el.blackBearFile.click();
+  el.blackBearFile.onchange = () => {
+    const files = [...el.blackBearFile.files];
+    el.blackBearFile.value = '';
+    if (files.length) void blackBearEngine.importFiles(files);
+  };
+  el.blackBearUrl.onchange = () => { save(); syncModelButtons(); };
+  el.blackBearLang.onchange = () => save();
   el.loadUnderdog.onclick = () => underdogEngine.load();
   el.clearUnderdogCache.onclick = () => underdogEngine.clearCache();
   el.underdogBase.onchange = () => {
