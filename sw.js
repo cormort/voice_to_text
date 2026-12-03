@@ -1,5 +1,6 @@
 'use strict';
 
+// v64：bert-worker.js 加入序列長度排序分批與 4,096 筆 LRU 評分快取（重跑未改動段落 0 ms 命中）。
 // v63：檢誤頁預設 fuzzyMinFreq=40（BERT 任務 -32%、誤標下降）；BERT worker 失敗可重試、模型下載峰值記憶體減半（src/proofread.js、bert-worker.js）。
 // v62：dict/replacements.txt 新增主計實測 6 條規則；dict/extra-words.txt 補入 MTSS 主詞表缺漏 66 詞與主計常用 15 詞，重建 dict/homophones.tsv。
 // v61：補齊蒸餾學生 IVOD 高頻缺詞／規則（校事會、揭弊、共擬會、高屏二快、學術加給等）與 BERT 合法詞混淆掃描（proofread.js）。
@@ -49,7 +50,7 @@
 // 而瀏覽器只會比對 sw.js 本身的位元來決定要不要更新 SW —— 只改 worker 不改 sw.js 的話，
 // install 不會重跑、cache.addAll 不會重抓，既有使用者會永遠拿到舊 worker。
 // 升版名同時讓 activate 的清快取邏輯把舊 shell 砍掉。
-const CACHE = 'stt-shell-v63';
+const CACHE = 'stt-shell-v64';
 // 只清「自己的」外殼快取版本。transformers-cache（Whisper 模型）與
 // sherpa-onnx-model-v1（sherpa 的 .data）是模型快取，砍掉會讓使用者重新下載數百 MB，
 // 所以用前綴比對而不是「除了 CACHE 以外全刪」。

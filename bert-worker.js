@@ -29,6 +29,26 @@ const DEFAULT_BASE = 'https://huggingface.co/cormort/ckiplab-bert-base-chinese-o
 const MODEL_FILE = 'model_int8.onnx';
 const VOCAB_FILE = 'vocab.txt';
 const BATCH = 4;
+const MAX_SCORE_CACHE = 4096;
+const scoreCache = new Map();
+
+function taskCacheKey(t) {
+  return `${t.left}\0${t.from}\0${t.right}\0${(t.cands || []).join('\x01')}`;
+}
+
+function cacheGet(key) {
+  const v = scoreCache.get(key);
+  if (v === undefined) return undefined;
+  scoreCache.delete(key);
+  scoreCache.set(key, v);
+  return v;
+}
+
+function cacheSet(key, val) {
+  if (scoreCache.has(key)) scoreCache.delete(key);
+  else if (scoreCache.size >= MAX_SCORE_CACHE) scoreCache.delete(scoreCache.keys().next().value);
+  scoreCache.set(key, val);
+}
 
 const state = {
   session: null,
@@ -141,6 +161,7 @@ async function initSession(modelBytes, vocabText, source) {
   state.vocab = buildVocab(vocabText);
   state.source = source;
   state.threads = threads;
+  scoreCache.clear();
   send({ type: 'ready', source, threads });
 }
 
@@ -200,8 +221,15 @@ function logSumAt(data, offset, size) {
 async function scoreTasks(jobId, tasks) {
   if (!state.session || !state.vocab) throw new Error('語意模型尚未載入');
   const vocab = state.vocab;
+  const results = [];
   const prepared = [];
   for (const t of tasks) {
+    const cacheKey = taskCacheKey(t);
+    const cached = cacheGet(cacheKey);
+    if (cached) {
+      results.push({ id: t.id, scores: cached });
+      continue;
+    }
     const ln = [...t.from].length;
     const { inputIds, maskPos } = buildMaskInput(vocab, t.left, ln, t.right, 64);
     const candToks = [];
@@ -209,11 +237,17 @@ async function scoreTasks(jobId, tasks) {
       const toks = encode(vocab, c);
       if (toks.length === ln) candToks.push([c, toks]);
     }
-    if (candToks.length) prepared.push({ id: t.id, inputIds, maskPos, ln, candToks });
+    if (candToks.length) prepared.push({ id: t.id, cacheKey, inputIds, maskPos, ln, candToks });
   }
+  // 依序列長度排序再分批，減少同批 padding 浪費（回傳結果帶 id，不影響順序）
+  prepared.sort((a, b) => a.inputIds.length - b.inputIds.length);
 
-  const results = [];
+  const cachedCount = results.length;
   const total = prepared.length;
+  const totalAll = cachedCount + total;
+  if (cachedCount > 0 && total > 0) {
+    send({ type: 'progress', phase: 'score', jobId, done: cachedCount, total: totalAll });
+  }
   for (let b = 0; b < total; b += BATCH) {
     if (cancelledJob === jobId) {
       send({ type: 'cancelled', jobId });
@@ -263,9 +297,10 @@ async function scoreTasks(jobId, tasks) {
         for (let k = 0; k < item.ln; k++) sum += data[(rowBase + k) * vocabSize + toks[k]] - logSums[k];
         scores[c] = sum;
       }
+      cacheSet(item.cacheKey, scores);
       results.push({ id: item.id, scores });
     }
-    send({ type: 'progress', phase: 'score', jobId, done: Math.min(b + bSize, total), total });
+    send({ type: 'progress', phase: 'score', jobId, done: cachedCount + Math.min(b + bSize, total), total: totalAll });
   }
   send({ type: 'result', jobId, scores: results });
 }
