@@ -11,6 +11,7 @@
 - **授權是最大的阻礙。** IVOD 的著作權聲明寫「僅供個人、非商業用途之使用」。要把模型公開放到 HF、讓網站使用之前，應該先向立法院確認。
 - **蒸餾比較有效（第 10 節）**：讓 BlackBear 標 32 h 沒有公報的 IVOD 音訊，學生 SenseVoice 的 CER 從 **29.16 % 降到 26.67 %**，6 場測試會議全部進步，專有名詞寫對的比例從 43 % 升到 59 %。因為授權，這個模型只能個人使用：用網站的「匯入模型檔」從本機載入，不放上 HF。
 - **48 MB 的 BlackBear-Flash 起點偏低（第 11 節）**：上游原版在同一測試集 CER **31.54 %**，六場全輸 SenseVoice，連 63 MB 的 zipformer 都略勝。要靠蒸餾追上 SenseVoice 蒸餾版（26.40 %）得降 5.1 個百分點，期望值應壓在 28 % 附近。優點是 CPU RTF 0.007，快約 5 倍。
+- **Flash 蒸餾沒用，這條線收掉（第 12 節）**：微調後只從 31.19 % 降到 **30.47 %**（−0.72，同一輪 GPU 量的基準），一場還退步。dev（老師標註）相對改善 17 %，公報測試集卻只有 2.3 %——模型學到的是老師的逐字稿風格，補不了公報改寫造成的差距。
 - **建議：** 現在不要換掉網站的模型。改善只有 1–2 個百分點，而且主要是輸出風格的差異，現有的字典矯正就能處理大部分。要讓模型真正學會專有名詞和同音字，至少要累積到 **約 10 h 可用資料（約 25 場）**，再拿 2–3 整場會議當測試集重新評估。授權確認之前，資料可以先累積，訓練流程已經準備好了。
 
 ## 1. 資料集
@@ -258,6 +259,51 @@ VIRTUAL_ENV=data/bbvenv uv pip install --no-deps -e data/ext/blackbear-flash-asr
 ```
 
 權重在 HF `OpenFormosa/blackbear-flash-asr`（gated，填表自動核准）。用 `BlackBearFlash.from_pretrained(...).transcribe_batch()` 解碼測試集、dump 成 `eval_blackbear.py --score` 的格式即可。
+
+## 12. BlackBear-Flash 蒸餾結果（2026-12-04，Colab T4）
+
+`notebooks/blackbear_flash_distill_colab.ipynb`，沿用第 10 節同一批老師標註（`labels.jsonl` 7,704 句，篩後 7,302 句：train 6,937 / dev 365，28.35 h），`--train-part all` 全模型微調 1,500 步（LR 3e-5，batch-seconds 240），測試集與第 3 節相同。
+
+| | 原版 Flash | **微調後** | 變化 |
+|---|---|---|---|
+| 全部 1,348 句 | 31.19 % | **30.47 %** | −0.72 |
+| ratio ≥ 0.8（575 句） | 21.43 % | 20.65 % | −0.78 |
+| ratio ≥ 0.85（326 句） | 17.15 % | 16.51 % | −0.64 |
+| 參考無數字（960 句） | 30.55 % | 29.94 % | −0.61 |
+
+| 會議 | 原版 | 微調後 |
+|---|---|---|
+| 委員會-11-4-15-21 | 22.89 % | 22.05 % |
+| 委員會-11-4-20-19 | 33.62 % | 32.71 % |
+| 委員會-11-4-22-15 | 32.38 % | 31.04 % |
+| 委員會-11-4-23-15 | 31.50 % | **31.59 %**（退步） |
+| 委員會-11-4-26-22 | 32.37 % | 31.49 % |
+| 委員會-11-4-35-28 | 28.79 % | 28.36 % |
+
+**關鍵發現：學得很好，但學的是老師，不是公報。** `train.log`：
+
+```
+step 0    dev error rate 14.77%
+step 1500 dev error rate 12.36%  (best 12.22%)
+```
+
+dev（老師標註）相對改善 **17 %**，同一個模型在公報測試集上卻只有相對 **2.3 %**。CTC loss 從約 0.65 穩定降到約 0.4，1,500 步 ≈ 3.5 個 epoch，沒有不收斂或過擬合的跡象。所以瓶頸不是步數或學習率，而是**公報把口語改寫、刪贅字**造成的結構性差距：往逐字稿老師靠攏並不會讓輸出更接近公報。第 10 節的 SenseVoice 用同一批標註拿到 −2.76，是因為它同時學到了聽對專有名詞；Flash 的錯誤組成不同，這部分補不回來。
+
+**結論：這條線收掉。** 30.47 % 落在第 11 節訂的「> 29.8 % 放棄」區間，連 63 MB 的 zipformer（29.81 %）都沒贏，距離 SenseVoice 蒸餾版（26.40 %）還差約 4 個百分點，48 MB 省下的體積買不到這個代價。
+
+過程中修掉的 notebook 問題（都已進 `main`）：
+
+| 症狀 | 原因 | 修法 |
+|---|---|---|
+| `SecretNotFoundError` 後釋放執行階段 | 密鑰檢查排在 `drive.mount()` 之後 | 檢查移到最前面，缺授權就 `SystemExit` |
+| `ModuleNotFoundError: blackbear_flash` | `pip install -e` 只寫 `__editable__*.pth`，已啟動的 kernel 不處理 `.pth` | 改用一般安裝，複製進 `site-packages` |
+| 只看得到 `exit 1`，沒有 traceback | `sh()` 丟掉子程序輸出 | 擷取並印出，另存 `{OUT}/last_cmd.log` |
+| 每次失敗都要重跑 30 分鐘切句 | `_on_error` 一律 `runtime.unassign()` | 失敗時保留執行階段，只重跑失敗的 cell |
+| `ModuleNotFoundError: cn2an` | 上游把 `cn2an` 放在 optional-dependencies 的 `eval` 群組，而 `finetune.py` 在 step 0 就會評 dev | pip 清單補上 `cn2an` |
+
+另外 `finetune.py` 寫死 `torch.autocast(dtype=torch.bfloat16)`；Colab 當天配不到 L4，T4（sm_75）不支援 bf16，所以 notebook 會在 clone 後用 `sed` 把 `amp` 條件加上 `torch.cuda.is_bf16_supported()`，沒有 bf16 的卡改走 fp32（T4 上 1,500 步 47.5 分鐘）。
+
+產物仍留在 `MyDrive/sv_distill/bb_flash_run1/`：`onnx/model_int8.onnx`（48,096,514 bytes）＋`prompts.json`＋`vocab.json`，要比對時可用網站的「匯入模型檔」載入。
 
 ## 檔案
 
