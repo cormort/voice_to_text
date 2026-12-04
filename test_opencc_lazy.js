@@ -92,6 +92,13 @@ function makeHarness() {
   const after = api.traditional('软件工程师');
   check('OpenCC 到位後轉換生效（twp）', after === '軟體工程师', after);
 
+  // opencc-js 的 twp 會把 审核 轉成「稽覈」、社群 轉成「社羣」（Python 的 s2twp 不會），轉完要補回常用寫法
+  sandbox.window.OpenCC = { Converter: () => (text) => text.replace('审核', '稽覈').replace('社群', '社羣') };
+  sandbox.openccConverters.clear();
+  check('罕見異體字轉完會被補回（稽覈→稽核、社羣→社群）',
+    api.traditional('审核') === '稽核' && api.traditional('社群') === '社群',
+    `${api.traditional('审核')} / ${api.traditional('社群')}`);
+
   // zh-HK 的港式用語只在「語言選單決定語言」的引擎成立（Whisper／Web Speech）；
   // Vosk 內建 cn 是模型決定語言，此時選單無效 → 仍是 twp
   sandbox.el.lang.value = 'zh-HK';

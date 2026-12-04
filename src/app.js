@@ -341,6 +341,12 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     return openccConverters.get(variant);
   }
 
+  // opencc-js 的 cn→twp 在少數字上挑了罕見異體字（審核→稽覈、社群→社羣），Python 的 s2twp 不會。
+  // 只補這兩個沒有歧義的；裡／里、幾／几 這類同形異義的字沒有上下文無法安全還原。
+  const VARIANT_RE = /[覈羣]/g;
+  const VARIANT_FIX = { 覈: '核', 羣: '群' };
+  const fixVariants = text => text.replace(VARIANT_RE, ch => VARIANT_FIX[ch]);
+
   function traditional(value) {
     if (!value) return value;
     const variant = chineseVariant();
@@ -350,7 +356,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
 
     try {
       const converter = getOpenccConverter(variant);
-      return converter ? converter(value) : value;
+      return converter ? fixVariants(converter(value)) : value;
     } catch (error) {
       console.warn('OpenCC conversion failed:', error);
       return value;
@@ -1872,7 +1878,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
     try { await ensureOpencc(); } catch (error) { /* 沒有 OpenCC 就原樣輸出 */ }
     const convert = getOpenccConverter('twp');
     try {
-      return convert ? convert(text) : text;
+      return convert ? fixVariants(convert(text)) : text;
     } catch (error) {
       console.warn('OpenCC conversion failed for translation:', error);
       return text;
