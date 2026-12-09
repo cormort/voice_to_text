@@ -348,12 +348,33 @@ dev（老師標註）相對改善 **17 %**，同一個模型在公報測試集�
 
 要再往下降 CER，該動的是測試方式（拿未編輯的逐字稿當答案，才量得到真正的辨識錯誤），不是字典。
 
+## 14. Cohere Transcribe 2（2026-12-09，本機 M4 實測）
+
+[Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0)（2026-12-07 發布，2B，Apache-2.0）是 FastConformer 編碼器＋輕量 Transformer 解碼器。中文只標「Mandarin」，輸出簡體，**不支援熱詞或提示詞**，只有 `verbatim`／`clean` 兩種模式。權重 4.3 GB（bf16），放不進瀏覽器。
+
+測試集從第 7 節的 1,348 句裡，每場等距抽 50 句，共 300 句。用 `scripts/eval_cohere.py` 在 M4 上以 transformers 5.27＋MPS（bf16）解碼，RTF 約 0.09。BlackBear、SenseVoice 直接取同一批句子的既有結果（`zip_all/bb.json`、`sv.json`）。
+
+| 模型 | CER（300 句） | ratio≥0.8 | 參考無數字 | 排除 BlackBear 失誤 2 句（298 句） |
+|---|---|---|---|---|
+| Cohere-2 clean | **28.44 %** | 17.91 % | **26.52 %** | 28.32 % |
+| Cohere-2 verbatim | 29.02 % | 18.28 % | 27.05 % | – |
+| BlackBear | 29.88 % | **16.35 %** | 28.53 % | **27.87 %** |
+| SenseVoice | 29.35 % | 17.18 % | 28.76 % | 29.20 % |
+
+- **跟 BlackBear 互有勝負**：總 CER 贏 1.4 個百分點，但優勢幾乎都來自 BlackBear 的 2 句失誤（22-15 那場）；排除後 BlackBear 反而贏 0.45 個百分點，乾淨句（ratio≥0.8）也是 BlackBear 最好。
+- **沒有失誤句**：300 句裡沒有重複或提早停止，這點比 BlackBear 穩。
+- **`clean` 比 `verbatim` 好 0.6 個百分點**：逐字模式輸出 473 個贅字（嗯、呃⋯⋯），公報會刪掉。
+- **逐場**：15-21（17.7 %）和 22-15（30.7 %，BlackBear 失誤那場）最好；20-19、23-15、26-22、35-28 都輸 BlackBear。
+
+**結論**：不換老師。它沒有熱詞，也聽不懂臺語，準確度跟 BlackBear 差不多。專有名詞要靠熱詞，這正是蒸餾老師最需要的能力，它補不上。可以試的用途是**失誤偵測**：它不會重複或停住，BlackBear 跟它差很多的句子可能就是老師的壞句，蒸餾前拿來過濾（未實測：這 300 句裡只有 2 句失誤）。
+
 ## 檔案
 
 - `scripts/ivod_segments.py`：切句、對齊、輸出 manifest
 - `scripts/sensevoice_ft.py`：`prep`（切 wav、標註轉簡體、產生 FunASR jsonl）和 `eval`（用 sherpa-onnx 算 CER 和 RTF，支援 SenseVoice、Zipformer CTC／transducer，可加 `--itn`、`--punct`）
 - `scripts/sensevoice_export.py`：把微調後的 checkpoint 匯出成 sherpa-onnx int8
 - `scripts/eval_blackbear.py`：用 BlackBear-ASR（MLX）解碼測試集並算 CER（第 8 節）
+- `scripts/eval_cohere.py`：用 Cohere Transcribe 2 解碼 300 句子集，跟 BlackBear、SenseVoice 同批比較（第 14 節）
 - `notebooks/sensevoice_finetune_colab.ipynb`：Colab 上的訓練、匯出、評估流程
 - `scripts/export_blackbear_flash_onnx.py`：把 BlackBear-Flash 匯出成瀏覽器用的 48 MB int8 ONNX（`model_int8.onnx`＋`prompts.json`＋`vocab.json`）
 - `notebooks/blackbear_flash_distill_colab.ipynb`：Colab 上把老師標註蒸餾進 BlackBear-Flash 並匯出 ONNX（第 11 節）
