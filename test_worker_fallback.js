@@ -46,12 +46,15 @@ function serve() {
   return new Promise((resolve) => server.listen(PORT, '127.0.0.1', () => resolve(server)));
 }
 
+// 每個案例都是全新的 context（= 第一次造訪），index.html 會在 Service Worker 接手後自動重整一次。
+// 重整若落在點擊「載入模型」之後，那次點擊就白費了 —— CI 上實際踩過，時好時壞。
+// 這支測的是 Worker 退路，跟 Service Worker 無關，所以每個 context 都停用它（serviceWorkers: 'block'）。
 const results = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass, detail: String(detail) }); };
 
 // 案例 1：Whisper 的 worker 檔載不起來 → 必須退回主執行緒並真的能用
 async function whisperFallback(pw, browser) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['microphone'] });
+  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 }, permissions: ['microphone'] });
   const page = await ctx.newPage();
   const requests = [];
   const warns = [];
@@ -132,7 +135,7 @@ async function whisperFallback(pw, browser) {
 // 不必下載 190 MB。判斷「有沒有退回主執行緒」用 resourceType：
 // worker 路徑是 fetch 抓膠水層，主執行緒路徑是用 <script> 載入。
 async function sherpaWorkerCrash(pw, browser) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['microphone'] });
+  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 }, permissions: ['microphone'] });
   const page = await ctx.newPage();
   const requests = [];
   page.on('request', (r) => requests.push({ url: r.url(), type: r.resourceType() }));
@@ -188,7 +191,7 @@ async function sherpaWorkerCrash(pw, browser) {
 // 的 Worker 發訊息，錯誤訊息完全看不懂。
 // 為了不真的下載 190 MB：先在 Cache Storage 種一份假的 .data，讓 fetchSherpaPackage 直接命中。
 async function sherpaCrashAfterLoad(pw, browser) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['microphone'] });
+  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 }, permissions: ['microphone'] });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -252,7 +255,7 @@ async function sherpaCrashAfterLoad(pw, browser) {
 // 必須 reject 正在等的載入 promise 並清掉 worker，讓「語意檢誤」可以重試；
 // 只 reject pendingScore 的舊版會讓 loadBertModel() 永遠等不到 ready，按鈕卡死。
 async function bertWorkerLoadFailure(pw, browser) {
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
