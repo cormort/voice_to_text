@@ -173,8 +173,9 @@ node test_mt_engine.js            # 翻譯引擎選單與分流：兩顆引擎�
 ```
 
 這 20 支在 CI 上跑（`.github/workflows/test.yml`，約 15 秒、零依賴）。
-需要 playwright 的 `test_speech_perf.js`（主執行緒阻塞量測）與 `test_worker_fallback.js`
-（Worker 退路）**不在 CI 內** —— 它們要另外準備 `PW_MODULE`，屬於本機手動執行的量測工具。
+需要 playwright 的 `test_worker_fallback.js`（Worker 退路）在 CI 的 `browser` job 跑。
+`test_speech_perf.js`（主執行緒阻塞量測）**不在 CI 內** —— 它要用 macOS 的 `say` 產生語音，
+而且模型沒載入也會通過，屬於本機手動執行的量測工具。
 
 需要 16.9 MB 模型檔的（沒有模型會自動跳過，不會讓 CI 紅）：
 

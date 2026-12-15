@@ -6,8 +6,8 @@
 每一項都寫清楚「為什麼測不到、怎麼做、通過標準是什麼、目前狀態」，避免下次有人
 以為它已經驗過，或以為它壞了。
 
-> 現在有 19 支 Node 測試在 CI 跑（`node test_*.js`），另外兩支需要 `PW_MODULE`
-> 的（`test_speech_perf.js`、`test_worker_fallback.js`）本來就不在 CI。
+> 現在有 19 支 Node 測試在 CI 跑（`node test_*.js`），需要瀏覽器的
+> `test_worker_fallback.js` 在 CI 的 `browser` job 跑，`test_speech_perf.js` 只在本機手動跑。
 > 下面這些是連那兩支都蓋不到的部分。
 
 ---
