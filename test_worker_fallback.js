@@ -29,8 +29,11 @@ const MIME = {
   '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png'
 };
 
+let swDelay = 0;   // 案例 5 用：延後 sw.js 的回應，讓「SW 接手」穩定落在點擊之後
+
 function serve() {
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
+    if (swDelay && req.url.startsWith('/sw.js')) await new Promise((done) => setTimeout(done, swDelay));
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const file = path.join(ROOT, rel === '/' ? 'index.html' : rel);
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
@@ -48,7 +51,8 @@ function serve() {
 
 // 每個案例都是全新的 context（= 第一次造訪），index.html 會在 Service Worker 接手後自動重整一次。
 // 重整若落在點擊「載入模型」之後，那次點擊就白費了 —— CI 上實際踩過，時好時壞。
-// 這支測的是 Worker 退路，跟 Service Worker 無關，所以每個 context 都停用它（serviceWorkers: 'block'）。
+// 案例 1–4 測的是 Worker 退路，跟 Service Worker 無關，所以都停用它（serviceWorkers: 'block'）；
+// 重整本身由案例 5 測。
 const results = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass, detail: String(detail) }); };
 
@@ -299,6 +303,43 @@ async function bertWorkerLoadFailure(pw, browser) {
   await ctx.close();
 }
 
+// 案例 5：第一次造訪的自動重整（為了拿到 COOP/COEP）不得吃掉使用者的操作。
+// 沒操作或只選了引擎 → 照樣重整並取得隔離（Underdog 多執行緒靠它），引擎選擇要留著；
+// 已經按了「載入模型」 → 不重整。
+async function firstVisitReload(pw, browser) {
+  swDelay = 1500;
+  const visit = async (...clicks) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await ctx.newPage();
+    let loads = 0;
+    page.on('load', () => { loads++; });
+    // 不回應的假 Worker：只看「載入中」的狀態有沒有留著，不真的下載模型
+    await page.addInitScript(() => { window.Worker = function () { return { postMessage() {}, terminate() {} }; }; });
+    await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'load' });
+    for (const selector of clicks) await page.click(selector);
+    // 等 SW 真的接手，再留時間給（可能的）重整
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 20000 });
+    await page.waitForTimeout(1500);
+    const st = await page.evaluate(() => ({
+      isolated: self.crossOriginIsolated,
+      engine: document.querySelector('.engine-card.active')?.dataset.engine,
+      whisper: document.getElementById('whisperStatus').textContent
+    }));
+    await ctx.close();
+    return { loads, ...st };
+  };
+  try {
+    const idle = await visit();
+    check('首次造訪：沒有操作 → 重整一次並取得隔離', idle.loads === 2 && idle.isolated, JSON.stringify(idle));
+    const picked = await visit('[data-engine="underdog"]');
+    check('首次造訪：只選了引擎 → 照樣重整，選擇留著', picked.loads === 2 && picked.isolated && picked.engine === 'underdog', JSON.stringify(picked));
+    const loading = await visit('[data-engine="whisper"]', '#loadWhisperBtn');
+    check('首次造訪：已按「載入模型」 → 不重整，載入繼續', loading.loads === 1 && loading.whisper !== '', JSON.stringify(loading));
+  } finally {
+    swDelay = 0;
+  }
+}
+
 (async () => {
   let pw;
   try {
@@ -318,6 +359,8 @@ async function bertWorkerLoadFailure(pw, browser) {
     await sherpaCrashAfterLoad(pw, browser);
     console.log('案例 4：BERT worker 載入失敗 → 可重試、不卡死');
     await bertWorkerLoadFailure(pw, browser);
+    console.log('案例 5：首次造訪的自動重整 → 不吃掉使用者的操作');
+    await firstVisitReload(pw, browser);
   } finally {
     await browser.close();
     server.close();

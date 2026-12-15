@@ -666,8 +666,13 @@
       // SW 接手後重新整理一次 —— 只限「載入時沒有 controller」的第一次，
       // 之後 SW 更新（也會觸發 controllerchange）不重整，錄音中的頁面不會被打斷。
       const firstVisit = !navigator.serviceWorker.controller;
+      // 使用者已經開始操作就不重整，否則剛按的「載入模型」會白按；代價是這一次維持單執行緒，
+      // 下次開啟就正常。選引擎不算：選擇會存進 stt-pref，重整後還在。
+      let busy = false;
+      const markBusy = (e) => { if (!e.target.closest?.('.engine-card')) busy = true; };
+      for (const type of ['click', 'keydown', 'drop']) addEventListener(type, markBusy, true);
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (firstVisit && !self.crossOriginIsolated) location.reload();
+        if (firstVisit && !busy && !self.crossOriginIsolated) location.reload();
       });
       addEventListener('load', () => {
         navigator.serviceWorker.register('sw.js').catch((err) => console.warn('SW registration failed:', err));

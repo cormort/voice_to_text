@@ -60,7 +60,7 @@ check('install 抓外殼繞過 HTTP 快取（cache: reload）', /new Request\(ur
 // ── 2. 第一次造訪重整一次，SW 更新不重整 ─────────────────────────────────
 check('只在「載入時沒有 controller」時重整',
   /const firstVisit = !navigator\.serviceWorker\.controller;/.test(HTML) &&
-  /if \(firstVisit && !self\.crossOriginIsolated\) location\.reload\(\);/.test(HTML));
+  /if \(firstVisit && !busy && !self\.crossOriginIsolated\) location\.reload\(\);/.test(HTML));
 
 // ── 3. worker 的執行緒數 ─────────────────────────────────────────────────
 {
