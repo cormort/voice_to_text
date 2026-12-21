@@ -106,6 +106,13 @@ function makeHarness() {
     api.traditional('给权限') === '给權限' && api.traditional('抛出来') === '拋出来',
     `${api.traditional('给权限')} / ${api.traditional('抛出来')}`);
 
+  // 对象→物件、支持→支援（繁體輸入也會轉）：轉換前保護、轉完還原；原本就是 物件／支援 的不動
+  sandbox.window.OpenCC = { Converter: () => (text) => text.replace(/对象|對象/g, '物件').replace(/支持/g, '支援') };
+  sandbox.openccConverters.clear();
+  const kept = ['补助对象', '補助對象', '我支持你', '房屋物件', '技术支援'].map(api.traditional);
+  check('對象、支持 不被轉成 物件、支援；原本的 物件、支援 不動',
+    kept.join('|') === '补助對象|補助對象|我支持你|房屋物件|技术支援', kept.join('|'));
+
   // zh-HK 的港式用語只在「語言選單決定語言」的引擎成立（Whisper／Web Speech）；
   // Vosk 內建 cn 是模型決定語言，此時選單無效 → 仍是 twp
   sandbox.el.lang.value = 'zh-HK';
