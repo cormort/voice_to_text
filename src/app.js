@@ -342,9 +342,10 @@ import { opfsStore, opfsAvailable } from './opfs.js';
   }
 
   // opencc-js 的 cn→twp 在少數字上挑了罕見異體字（審核→稽覈、社群→社羣），Python 的 s2twp 不會。
-  // 只補這兩個沒有歧義的；裡／里、幾／几 這類同形異義的字沒有上下文無法安全還原。
-  const VARIANT_RE = /[覈羣]/g;
-  const VARIANT_FIX = { 覈: '核', 羣: '群' };
+  // 只補沒有歧義的；裡／里、幾／几 這類同形異義的字沒有上下文無法安全還原。
+  // 另有 TWPhrasesIT 的資訊業用語：权限→許可權、抛出→丟擲（口語幾乎都是權限、拋出）；对象→物件、支持→支援 有歧義，不補。
+  const VARIANT_RE = /[覈羣]|許可權|丟擲/g;
+  const VARIANT_FIX = { 覈: '核', 羣: '群', 許可權: '權限', 丟擲: '拋出' };
   const fixVariants = text => text.replace(VARIANT_RE, ch => VARIANT_FIX[ch]);
 
   function traditional(value) {

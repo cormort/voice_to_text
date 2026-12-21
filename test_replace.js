@@ -33,6 +33,12 @@ assert.strictEqual(applyRules(real, '慢性處方間的領取率'), '慢性處�
 assert.strictEqual(applyRules(real, '我要問你催哨者保護法'), '我要問你吹哨者保護法');
 assert.strictEqual(applyRules(real, '不能一顆罰金的加重'), '不能易科罰金的加重');
 assert.strictEqual(applyRules(real, '行政院版本的才畫法'), '行政院版本的財劃法');
+// 主計 AI 課程錄音 2026-12-04 收的規則與擋下的反例
+assert.strictEqual(applyRules(real, '偷學了一點簡單的城次'), '偷學了一點簡單的程式');
+assert.strictEqual(applyRules(real, '做成提案會診表交給長官'), '做成提案彙總表交給長官');
+assert.strictEqual(applyRules(real, '請各位長光指教'), '請各位長官指教');
+assert.strictEqual(applyRules(real, '工程市場與基層市民'), '工程市場與基層市民', '程市、層市不收');
+assert.strictEqual(applyRules(real, '體檢合格、時機合適、完成票選'), '體檢合格、時機合適、完成票選', '檢合、機合、成票不收');
 // IVOD 2026-12-01（外交國防＋教育文化）收的規則
 assert.strictEqual(applyRules(real, '因為採畫法的影響'), '因為財劃法的影響');
 assert.strictEqual(applyRules(real, '開中名義就是第一個'), '開宗明義就是第一個');
