@@ -169,6 +169,7 @@ const CONFUSION_MAP = new Map([
   ['博士', ['駁斥']],
   ['富人', ['婦人']],
   ['集合', ['稽核']],
+  ['城市', ['程式']],
   ['屋裡', ['無理']],
   ['動圖', ['動土']],
   ['報道', ['報導']],
@@ -282,8 +283,11 @@ function collectSemanticTasks(text, rules, idx, { fuzzyMinFreq = DEFAULT_FUZZY_M
     };
     addCand(p.to);
     if (p.cands) for (const w of p.cands) addCand(w);
-    for (const w of candidates(idx, p.from, p.to, 8, left, right)) addCand(w);
-    for (const w of p.fuzzyCands || fuzzyCandidates(idx, p.from, 6)) addCand(w);
+    // 易混淆詞只比對指定的正解：原詞是合法詞，再加同音候選只會多出誤標（寫城市→寫成事）
+    if (p.kind !== 'confusion') {
+      for (const w of candidates(idx, p.from, p.to, 8, left, right)) addCand(w);
+      for (const w of p.fuzzyCands || fuzzyCandidates(idx, p.from, 6)) addCand(w);
+    }
     if (cands.length > 1) tasks.push({ id: i, left, from: p.from, right, cands: cands.slice(0, 12) });
   }
   return { pieces: candPieces, tasks: filterSemanticTasks(candPieces, tasks, idx, { fuzzyMinFreq, fuzzyPerFrom }) };
