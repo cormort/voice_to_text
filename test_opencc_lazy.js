@@ -99,6 +99,13 @@ function makeHarness() {
     api.traditional('审核') === '稽核' && api.traditional('社群') === '社群',
     `${api.traditional('审核')} / ${api.traditional('社群')}`);
 
+  // TWPhrasesIT：权限→許可權、抛出→丟擲，口語要補回權限、拋出
+  sandbox.window.OpenCC = { Converter: () => (text) => text.replace('权限', '許可權').replace('抛出', '丟擲') };
+  sandbox.openccConverters.clear();
+  check('資訊業用語轉完會被補回（許可權→權限、丟擲→拋出）',
+    api.traditional('给权限') === '给權限' && api.traditional('抛出来') === '拋出来',
+    `${api.traditional('给权限')} / ${api.traditional('抛出来')}`);
+
   // zh-HK 的港式用語只在「語言選單決定語言」的引擎成立（Whisper／Web Speech）；
   // Vosk 內建 cn 是模型決定語言，此時選單無效 → 仍是 twp
   sandbox.el.lang.value = 'zh-HK';
