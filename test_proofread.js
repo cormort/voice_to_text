@@ -87,6 +87,15 @@ const confScored = applySemanticScores(conf.pieces, [
   { id: boTask.id, scores: { 博士: -22.0, 駁斥: -12.0 } },
 ]);
 assert.deepStrictEqual(sugg(confScored), ['semantic:博士→駁斥']);
+// 城市→程式：只比對指定的正解，不混入同音詞（成事 會搶走正解、也會誤標「寫城市的故事」）；分數不夠就不動
+const city = collectSemanticTasks('不用再去動城市了，這個城市很漂亮', rules, idx);
+const cityTasks = city.tasks.filter(t => t.from === '城市');
+assert.deepStrictEqual(cityTasks.map(t => t.cands), [['城市', '程式'], ['城市', '程式']]);
+const cityOut = applySemanticScores(city.pieces, [
+  { id: cityTasks[0].id, scores: { 城市: -18.0, 程式: -6.5 } },
+  { id: cityTasks[1].id, scores: { 城市: -3.0, 程式: -7.0 } },
+]);
+assert.strictEqual(cityOut.map(p => p.text ?? p.to).join(''), '不用再去動程式了，這個城市很漂亮');
 
 // 沒有語意候選時不應留下未經 BERT 複核的 fuzzy／confusion 建議
 const noTasks = collectSemanticTasks('今天天氣很好，我們去公園散步。', rules, idx);
