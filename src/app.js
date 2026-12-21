@@ -343,10 +343,17 @@ import { opfsStore, opfsAvailable } from './opfs.js';
 
   // opencc-js 的 cn→twp 在少數字上挑了罕見異體字（審核→稽覈、社群→社羣），Python 的 s2twp 不會。
   // 只補沒有歧義的；裡／里、幾／几 這類同形異義的字沒有上下文無法安全還原。
-  // 另有 TWPhrasesIT 的資訊業用語：权限→許可權、抛出→丟擲（口語幾乎都是權限、拋出）；对象→物件、支持→支援 有歧義，不補。
+  // 另有 TWPhrasesIT 的資訊業用語：权限→許可權、抛出→丟擲（口語幾乎都是權限、拋出）。
   const VARIANT_RE = /[覈羣]|許可權|丟擲/g;
   const VARIANT_FIX = { 覈: '核', 羣: '群', 許可權: '權限', 丟擲: '拋出' };
   const fixVariants = text => text.replace(VARIANT_RE, ch => VARIANT_FIX[ch]);
+  // 对象→物件、支持→支援 連繁體輸入也照轉（補助對象→補助物件），轉完無法分辨原本說哪個，
+  // 所以轉換前先換成私用區字元保護、轉完還原：辨識出來是什麼就留什麼（原本就是 物件／支援 的不受影響）。
+  // ponytail: 「面向对象」因此不會變成「物件導向」，口語少見，要時再加進保護清單
+  const KEEP_RE = /对象|對象|支持/g;
+  const KEEP = { 对象: '\uE000', 對象: '\uE000', 支持: '\uE001' };
+  const protect = text => text.replace(KEEP_RE, w => KEEP[w]);
+  const restore = text => text.replace(/\uE000/g, '對象').replace(/\uE001/g, '支持');
 
   function traditional(value) {
     if (!value) return value;
@@ -357,7 +364,7 @@ import { opfsStore, opfsAvailable } from './opfs.js';
 
     try {
       const converter = getOpenccConverter(variant);
-      return converter ? fixVariants(converter(value)) : value;
+      return converter ? fixVariants(restore(converter(protect(value)))) : value;
     } catch (error) {
       console.warn('OpenCC conversion failed:', error);
       return value;
