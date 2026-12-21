@@ -1,5 +1,6 @@
 'use strict';
 
+// v73：拿掉會誤改正常說法的替換規則（快遞師傅、超越協商、水平管費用…）；原本就說 許可權／丟擲 的不再被改成 權限／拋出（src/app.js）。
 // v72：OpenCC cn→twp 不再把 對象→物件、支持→支援（轉換前保護、轉完還原；src/app.js）。
 // v71：主計 AI 課程錄音實測補 24 條替換規則（dict/replacements.txt）；OpenCC cn→twp 的 許可權→權限、丟擲→拋出 轉完補回（src/app.js）。
 // v70：第一次造訪的自動重整不再吃掉使用者剛按的按鈕（index.html）。
@@ -58,7 +59,7 @@
 // 而瀏覽器只會比對 sw.js 本身的位元來決定要不要更新 SW —— 只改 worker 不改 sw.js 的話，
 // install 不會重跑、cache.addAll 不會重抓，既有使用者會永遠拿到舊 worker。
 // 升版名同時讓 activate 的清快取邏輯把舊 shell 砍掉。
-const CACHE = 'stt-shell-v72';
+const CACHE = 'stt-shell-v73';
 // 只清「自己的」外殼快取版本。transformers-cache（Whisper 模型）與
 // sherpa-onnx-model-v1（sherpa 的 .data）是模型快取，砍掉會讓使用者重新下載數百 MB，
 // 所以用前綴比對而不是「除了 CACHE 以外全刪」。

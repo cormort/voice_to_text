@@ -99,12 +99,12 @@ function makeHarness() {
     api.traditional('审核') === '稽核' && api.traditional('社群') === '社群',
     `${api.traditional('审核')} / ${api.traditional('社群')}`);
 
-  // TWPhrasesIT：权限→許可權、抛出→丟擲，口語要補回權限、拋出
-  sandbox.window.OpenCC = { Converter: () => (text) => text.replace('权限', '許可權').replace('抛出', '丟擲') };
+  // TWPhrasesIT：权限→許可權、抛出→丟擲，口語要留 權限、拋出；原本就說 許可權、丟擲 的不能被改掉
+  sandbox.window.OpenCC = { Converter: () => (text) => text.replace(/权限|權限/g, '許可權').replace(/抛出|拋出/g, '丟擲').replace(/丢掷/g, '丟擲') };
   sandbox.openccConverters.clear();
-  check('資訊業用語轉完會被補回（許可權→權限、丟擲→拋出）',
-    api.traditional('给权限') === '给權限' && api.traditional('抛出来') === '拋出来',
-    `${api.traditional('给权限')} / ${api.traditional('抛出来')}`);
+  const terms = ['给权限', '權限', '抛出来', '拋出', '丢掷石块', '采矿许可权', '许可权限'].map(api.traditional);
+  check('權限、拋出 不被轉成 許可權、丟擲；原本的 許可權、丟擲 不動',
+    terms.join('|') === '给權限|權限|拋出来|拋出|丟擲石块|采矿許可權|許可權限', terms.join('|'));
 
   // 对象→物件、支持→支援（繁體輸入也會轉）：轉換前保護、轉完還原；原本就是 物件／支援 的不動
   sandbox.window.OpenCC = { Converter: () => (text) => text.replace(/对象|對象/g, '物件').replace(/支持/g, '支援') };
