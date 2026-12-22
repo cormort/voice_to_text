@@ -37,7 +37,11 @@ assert.strictEqual(applyRules(real, '行政院版本的才畫法'), '行政院�
 assert.strictEqual(applyRules(real, '一定要登打受講補捐助對象'), '一定要登打受獎補捐助對象');
 assert.strictEqual(applyRules(real, '做成提案會診表交給長官'), '做成提案彙總表交給長官');
 assert.strictEqual(applyRules(real, '請各位長光指教'), '請各位長官指教');
-assert.strictEqual(applyRules(real, '工程市場與基層市民'), '工程市場與基層市民', '程市、層市不收');
+assert.strictEqual(applyRules(real, '工程市場與基層市民'), '工程市場與基層市民', '程市、層市不單收');
+assert.strictEqual(applyRules(real, '寫了一個拍攝的程市，再去寫層市，你的開旋程市，寫程市'), '寫了一個拍攝的程式，再去寫程式，你的開旋程式，寫程式');
+for (const s of ['工程市府要負責', '審議流程市議會', '每一層市面上', '高層市長', '我們的程市長']) {
+  assert.strictEqual(applyRules(real, s), s, '程市、層市 跨詞不能改');
+}
 assert.strictEqual(applyRules(real, '體檢合格、時機合適、完成票選'), '體檢合格、時機合適、完成票選', '檢合、機合、成票不收');
 assert.strictEqual(applyRules(real, '偷學了一點簡單的城次，還有去做城次的調整，在那邊搬城次'), '偷學了一點簡單的程式，還有去做程式的調整，在那邊搬程式');
 for (const s of ['快遞師傅來了', '已經超越協商層次', '水平管費用', '首都城次要道路', '李坤城次長', '他進城次數很多', '接受講補習']) {

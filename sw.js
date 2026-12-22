@@ -1,5 +1,6 @@
 'use strict';
 
+// v76：替換清單收 的程市／寫層市 等→程式，只收前一字能確定的組合（dict/replacements.txt）。
 // v75：替換清單收回 城次→程式，並用「錯=錯」保護 城次要／城次長／城次數 等跨詞（dict/replacements.txt）。
 // v74：檢誤頁的語意檢查新增 城市→程式（依上下文判斷），易混淆詞只比對指定正解（src/proofread.js）。
 // v73：拿掉會誤改正常說法的替換規則（快遞師傅、超越協商、水平管費用…）；原本就說 許可權／丟擲 的不再被改成 權限／拋出（src/app.js）。
@@ -61,7 +62,7 @@
 // 而瀏覽器只會比對 sw.js 本身的位元來決定要不要更新 SW —— 只改 worker 不改 sw.js 的話，
 // install 不會重跑、cache.addAll 不會重抓，既有使用者會永遠拿到舊 worker。
 // 升版名同時讓 activate 的清快取邏輯把舊 shell 砍掉。
-const CACHE = 'stt-shell-v75';
+const CACHE = 'stt-shell-v76';
 // 只清「自己的」外殼快取版本。transformers-cache（Whisper 模型）與
 // sherpa-onnx-model-v1（sherpa 的 .data）是模型快取，砍掉會讓使用者重新下載數百 MB，
 // 所以用前綴比對而不是「除了 CACHE 以外全刪」。
