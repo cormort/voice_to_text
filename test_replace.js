@@ -39,8 +39,9 @@ assert.strictEqual(applyRules(real, '做成提案會診表交給長官'), '做�
 assert.strictEqual(applyRules(real, '請各位長光指教'), '請各位長官指教');
 assert.strictEqual(applyRules(real, '工程市場與基層市民'), '工程市場與基層市民', '程市、層市不單收');
 assert.strictEqual(applyRules(real, '寫了一個拍攝的程市，再去寫層市，你的開旋程市，寫程市'), '寫了一個拍攝的程式，再去寫程式，你的開旋程式，寫程式');
-for (const s of ['工程市府要負責', '審議流程市議會', '每一層市面上', '高層市長', '我們的程市長']) {
-  assert.strictEqual(applyRules(real, s), s, '程市、層市 跨詞不能改');
+assert.strictEqual(applyRules(real, '直接把P過來的那種層序，一個人可以修改程次'), '直接把P過來的那種程式，一個人可以修改程式');
+for (const s of ['工程次長', '課程次數', '議程次序', '層序走訪', '作業層次', '工程市府要負責', '審議流程市議會', '每一層市面上', '高層市長', '我們的程市長']) {
+  assert.strictEqual(applyRules(real, s), s, '程市、層市、程次、層序 跨詞不能改');
 }
 assert.strictEqual(applyRules(real, '體檢合格、時機合適、完成票選'), '體檢合格、時機合適、完成票選', '檢合、機合、成票不收');
 assert.strictEqual(applyRules(real, '偷學了一點簡單的城次，還有去做城次的調整，在那邊搬城次'), '偷學了一點簡單的程式，還有去做程式的調整，在那邊搬程式');
