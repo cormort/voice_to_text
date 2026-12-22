@@ -97,6 +97,10 @@ const cityOut = applySemanticScores(city.pieces, [
 ]);
 assert.strictEqual(cityOut.map(p => p.text ?? p.to).join(''), '不用再去動程式了，這個城市很漂亮');
 
+// 真檔的「錯=錯」保護規則（城次要=城次要）不能變成建議，城次 本身要有
+assert.deepStrictEqual(findSuggestions('首都城次要道路，簡單的城次', rules, null).filter(p => p.text == null),
+  [{ from: '城次', to: '程式', kind: 'replace' }]);
+
 // 沒有語意候選時不應留下未經 BERT 複核的 fuzzy／confusion 建議
 const noTasks = collectSemanticTasks('今天天氣很好，我們去公園散步。', rules, idx);
 assert.deepStrictEqual(noTasks.tasks, []);
