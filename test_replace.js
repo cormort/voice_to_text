@@ -39,7 +39,8 @@ assert.strictEqual(applyRules(real, '做成提案會診表交給長官'), '做�
 assert.strictEqual(applyRules(real, '請各位長光指教'), '請各位長官指教');
 assert.strictEqual(applyRules(real, '工程市場與基層市民'), '工程市場與基層市民', '程市、層市不收');
 assert.strictEqual(applyRules(real, '體檢合格、時機合適、完成票選'), '體檢合格、時機合適、完成票選', '檢合、機合、成票不收');
-for (const s of ['快遞師傅來了', '已經超越協商層次', '水平管費用', '首都城次要道路', '接受講補習']) {
+assert.strictEqual(applyRules(real, '偷學了一點簡單的城次，還有去做城次的調整，在那邊搬城次'), '偷學了一點簡單的程式，還有去做程式的調整，在那邊搬程式');
+for (const s of ['快遞師傅來了', '已經超越協商層次', '水平管費用', '首都城次要道路', '李坤城次長', '他進城次數很多', '接受講補習']) {
   assert.strictEqual(applyRules(real, s), s, '正常說法不能被改');
 }
 // IVOD 2026-12-01（外交國防＋教育文化）收的規則
